@@ -1,5 +1,9 @@
 {
   "open_markdown": [],
   "continue_lists": true,
+  "source_highlight": true,
+  "auto_pairs": true,
+  "code_indent": true,
+  "indent_width": 4,
   "toggle_shortcut": true
 }

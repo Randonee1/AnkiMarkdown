@@ -41,7 +41,13 @@
     background: var(--canvas-code);
     color: var(--fg);
 }
-.workspace-source textarea {
+.workspace-md-input {
+    position: relative;
+    background: var(--canvas-code);
+    color-scheme: light;
+}
+:is(.nightMode, .night_mode) .workspace-md-input { color-scheme: dark; }
+.workspace-source textarea, .workspace-md-ink {
     display: block;
     box-sizing: border-box;
     width: 100%;
@@ -52,17 +58,45 @@
     color: inherit;
     font: inherit;
     font-family: Consolas, monospace;
+    font-variant-ligatures: none;
+    letter-spacing: normal;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
     tab-size: 4;
     outline: none;
     resize: none;
     overflow-y: auto;
 }
+.workspace-md-ink {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+    display: none;
+}
+.workspace-md-input.show-ink .workspace-md-ink { display: block; }
+.workspace-md-input textarea { position: relative; }
+.workspace-md-input.show-ink textarea {
+    -webkit-text-fill-color: transparent;
+    caret-color: var(--fg);
+}
+.workspace-md-input.show-ink textarea::selection {
+    -webkit-text-fill-color: HighlightText;
+    background-color: Highlight;
+}
+.workspace-md-ink .md-title, .workspace-md-ink .md-marker { color: light-dark(#7144bb, #c6a5ff); }
+.workspace-md-ink .md-code { color: light-dark(#107052, #89d7b9); }
+.workspace-md-ink .md-cloze { color: light-dark(#934215, #ffb789); }
+.workspace-md-ink .md-link { text-decoration: underline; }
+.workspace-md-ink .md-match { background: color-mix(in srgb, currentColor 13%, transparent); }
+.workspace-md-ink .md-current { color: var(--canvas-code); background: var(--fg); }
 .workspace-md-warning:not([hidden]) {
     padding: 6px 8px 0;
     font-size: .88em;
     color: var(--fg-subtle);
 }
-.workspace-md-prompt {
+.workspace-md-prompt, .workspace-md-find {
     display: flex;
     align-items: center;
     gap: .55em;
@@ -71,7 +105,7 @@
     flex-wrap: wrap;
     color: var(--fg);
 }
-.workspace-md-prompt input {
+.workspace-md-prompt input, .workspace-md-find input {
     flex: 1;
     min-width: 6em;
     font: inherit;
@@ -81,3 +115,15 @@
     border-radius: var(--border-radius);
     padding: 3px 6px;
 }
+.workspace-md-find button, .workspace-md-find button:hover {
+    flex: none;
+    margin: 0;
+    padding: 3px 6px;
+    font: inherit;
+    color: inherit;
+    border: 1px solid var(--border);
+    border-radius: var(--border-radius);
+    background: var(--canvas);
+}
+.workspace-md-find button:hover { background: var(--canvas-inset); }
+.workspace-md-find span { min-width: 3.3em; text-align: center; font-variant-numeric: tabular-nums; }

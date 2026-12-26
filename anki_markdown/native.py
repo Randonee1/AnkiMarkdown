@@ -20,6 +20,7 @@ from .examples import EXAMPLES
 
 HERE = Path(__file__).parent
 SCRIPT = (HERE / "native.js").read_text()
+SOURCE = (HERE / "source.js").read_text()
 STYLE = (HERE / "native.css").read_text()
 SEQUENCE = itertools.count(1)
 PREFIX = "ankimarkdown:"
@@ -35,7 +36,7 @@ class SourceShortcuts(QObject):
         shift = Qt.KeyboardModifier.ShiftModifier
         alt = Qt.KeyboardModifier.AltModifier
         self.keys = {
-            ctrl: "BIYZ",
+            ctrl: "BIYZFH",
             ctrl | shift: "KZX",
         }
         if index == 0:
@@ -231,6 +232,7 @@ def will_load(js, note, editor, *, settings=None):
         return cleanup + js
     session = editor.markdown_session = Session(editor, note)
     options = DEFAULTS | ((settings() or {}) if settings else {})
+    indent = options["indent_width"]
     config = {
         "token": session.token,
         "names": list(VISIBLE),
@@ -242,6 +244,10 @@ def will_load(js, note, editor, *, settings=None):
         "example": getattr(editor, "markdown_example", False),
         "open": options["open_markdown"] if isinstance(options["open_markdown"], list) else [],
         "lists": bool(options["continue_lists"]),
+        "highlight": bool(options["source_highlight"]),
+        "pairs": bool(options["auto_pairs"]),
+        "indent": bool(options["code_indent"]),
+        "width": indent if isinstance(indent, int) and 1 <= indent <= 8 else 4,
         "shortcut": bool(options["toggle_shortcut"]),
     }
     editor.markdown_example = False
@@ -249,7 +255,7 @@ def will_load(js, note, editor, *, settings=None):
     # button counts every {{cN::...}} it sees when choosing the next ordinal.
     init = f"""
         {cleanup}
-        if (!window.ankiMD) window.ankiMD = ({SCRIPT})({json.dumps(STYLE)});
+        if (!window.ankiMD) window.ankiMD = ({SCRIPT})({json.dumps(STYLE)}, {SOURCE});
         const workspaceFields = (names, values) => {{
             const fields = values.slice(0, {len(VISIBLE)});
             if (fields[0].endsWith({json.dumps(BASIC)})) fields[0] = fields[0].slice(0, -{len(BASIC)});

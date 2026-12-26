@@ -2,7 +2,9 @@
 
 在 Anki 桌面端的「添加」和「浏览」窗口里写 Markdown。上方保留原生富文本编辑器，下方共用一个源码区。点 `MD` 写 Markdown，点 `<>` 切换到原生 HTML，点已选中的按钮收起源码区。每个字段可以单独切换。
 
-[下载 v0.3.0 预览版](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.3.0) · [设计参考和验证范围](docs/research.md)
+[下载 v0.4.0 预览版](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.4.0) · [v0.3.0 挖空版](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.3.0) · [设计参考和验证范围](docs/research.md)
+
+v0.4.0 包含 v0.3.0 的全部挖空和检查功能，安装时选择一个版本即可。两版使用相同的插件标识、笔记类型和卡片模板。
 
 ## 安装与试用
 
@@ -40,6 +42,12 @@ std::vector<int> values{1, 2, 3};
 | 开关当前字段的 Markdown | 点 `MD` 或按 `Ctrl+Alt+M` |
 | 从 Markdown 切到 HTML | 点 `<>` 或按 `Ctrl+Shift+X` |
 | 格式 | `Ctrl+B` 加粗，`Ctrl+I` 斜体 |
+| 自动补全 | 输入左括号或反引号补全另一半，退格可以删除空括号对。选中文字后输入反引号可包裹行内或多行代码 |
+| 代码围栏 | 在行首连续输入三个反引号，补全结束围栏。输入 `cpp` 等语言名后按回车进入代码区 |
+| 缩进 | 在代码块内回车延续缩进。`Tab` 增加缩进，`Shift+Tab` 减少缩进。支持选择多行操作。普通段落没有选区时保留 Anki 的 Tab 跳转 |
+| 查找 | 源码框内按 `Ctrl+F`，选中的单行文本会带入查找框。回车查找下一处，`Shift+Enter` 查找上一处，Esc 关闭 |
+| 替换 | 在同一面板的替换框按回车替换一处，`Shift+Enter` 替换当前字段内全部匹配。按字面、区分大小写。`Ctrl+Enter` 仍属于 Anki 的添加操作 |
+| 撤销和重做 | `Ctrl+Z` 撤销，`Ctrl+Y` 或 `Ctrl+Shift+Z` 重做。一次全部替换可一次撤销 |
 | 代码 | `Ctrl+Shift+K` 将单行选区设为行内代码。多行或空选区插入代码块 |
 | 在 `Content` 新建挖空 / 复用编号 | `Ctrl+Shift+C` / `Ctrl+Alt+Shift+C` |
 | 局部取消挖空 | `Ctrl+Shift+U` 只取消光标所在的最内层挖空，或选区内的完整挖空 |
@@ -50,7 +58,9 @@ std::vector<int> values{1, 2, 3};
 | 图片 | 粘贴 PNG 截图，图片写入当前收藏库媒体目录。其他格式可使用原生富文本区 |
 | 公式 | 行内 `$x^2$`，独立公式 `$$x^2$$`，也支持 `\(…\)` 和 `\[…\]` |
 
-macOS 的快捷键按 Command 和 Option 映射。可在「工具 → 插件 → AnkiMarkdown → 配置」中设置 `open_markdown`（例如 `["Content", "Extra"]`）、`continue_lists` 和 `toggle_shortcut`。
+macOS 的快捷键按 Command 和 Option 映射。可在「工具 → 插件 → AnkiMarkdown → 配置」中设置 `open_markdown`（例如 `["Content", "Extra"]`）、`continue_lists` 和 `toggle_shortcut`。v0.4.0 还支持分别关闭 `source_highlight`、`auto_pairs` 和 `code_indent`，调整 `indent_width`（默认 4 个空格）。[配置说明](anki_markdown/config.md)
+
+语法高亮只作用于下方的 MD 源码框，支持标题、强调、代码、链接、行内公式和挖空等常用标记。中文输入法组字期间、系统强制颜色模式下和单字段超过 100000 个 UTF-16 单元时停用着色。着色结果不会写入字段。
 
 ## 保存和兼容性
 

@@ -203,7 +203,18 @@ def run(phase, base):
     js("area.setSelectionRange(0,0)")
     assert not js("hasActions()")
     check_hover("md", "html")
+    assert js(
+        "var ink = field.querySelector('.workspace-md-ink');"
+        "ink.textContent === area.value && !!ink.querySelector('.md-cloze') && "
+        "!!ink.querySelector('.md-code') && !!ink.querySelector('.md-title')"
+    )
     screenshot("native-editor")
+    js("area.setSelectionRange(area.value.indexOf('values'),area.value.indexOf('values')+6)")
+    key(Qt.Key.Key_F, ctrl)
+    js("field.querySelectorAll('.workspace-md-find input')[1].value='items'")
+    screenshot("find-example")
+    key(Qt.Key.Key_Escape)
+    js("area.setSelectionRange(0,0)")
     position = js("rect(pane).slice(0,3)")
     pointer("html", click=True)
     assert js("mode()") == [True, False, True]
@@ -347,6 +358,79 @@ def run(phase, base):
     assert "<img " in add.editor.note["Content"]
     assert list(Path(col.media.dir()).glob("paste-*.png"))
     print("List continuation, code, image paste OK")
+    type_text("alpha")
+    js("area.select()")
+    key(Qt.Key.Key_QuoteLeft)
+    assert js("area.value") == "`alpha`", js("area.value")
+    key(Qt.Key.Key_Z, ctrl)
+    assert js("area.value") == "alpha"
+    key(Qt.Key.Key_Y, ctrl)
+    assert js("area.value") == "`alpha`", js("area.value")
+    js("area.select()")
+    key(Qt.Key.Key_Backspace)
+    key(Qt.Key.Key_BracketLeft)
+    assert js("[area.value,area.selectionStart]") == ["[]", 1]
+    key(Qt.Key.Key_Backspace)
+    assert js("!area.value")
+    for _ in range(3):
+        key(Qt.Key.Key_QuoteLeft)
+    assert js("[area.value,area.selectionStart]") == ["```\n\n```", 3]
+    key(Qt.Key.Key_Return)
+    assert js("area.selectionStart") == 4
+    type_text("```cpp\nif (a) {}\n```")
+    js("area.setSelectionRange(area.value.indexOf('}'),area.value.indexOf('}'))")
+    key(Qt.Key.Key_Return)
+    assert js("area.value") == "```cpp\nif (a) {\n    \n}\n```", js("area.value")
+    type_text("```cpp\none\ntwo\n```")
+    js("area.setSelectionRange(7,14)")
+    key(Qt.Key.Key_Tab)
+    assert js("area.value") == "```cpp\n    one\n    two\n```", js("area.value")
+    key(Qt.Key.Key_Backtab, shift)
+    assert js("area.value") == "```cpp\none\ntwo\n```", js("area.value")
+    js("area.setSelectionRange(7,10)")
+    key(Qt.Key.Key_Tab)
+    assert js("area.value") == "```cpp\n    one\ntwo\n```", js("area.value")
+    key(Qt.Key.Key_Z, ctrl)
+    assert js("area.value") == "```cpp\none\ntwo\n```"
+    key(Qt.Key.Key_Z, ctrl | shift)
+    assert js("area.value") == "```cpp\n    one\ntwo\n```"
+    print("Highlight, code fence, backticks, pairing, indentation and redo OK")
+    type_text(("# 测试换行\n" + "文字`字`hello🍎" * 20 + "\n") * 9)
+    js("area.scrollTop=265")
+    wait(90)
+    assert js("Math.abs(ink.scrollHeight-area.scrollHeight)<2 && ink.scrollTop===area.scrollTop"), (
+        js("[ink.scrollHeight,area.scrollHeight,ink.scrollTop,area.scrollTop]")
+    )
+    js("area.dispatchEvent(new CompositionEvent('compositionstart'))")
+    assert js("!ink.offsetHeight")
+    js("area.dispatchEvent(new CompositionEvent('compositionend'))")
+    assert js("!!ink.offsetHeight")
+    type_text("苹 🍎 苹")
+    js("area.setSelectionRange(0,1)")
+    key(Qt.Key.Key_F, ctrl)
+    assert js("document.activeElement.value") == "苹", js(
+        "document.activeElement.outerHTML.slice(0,120)"
+    )
+    key(Qt.Key.Key_Return)
+    assert js("area.selectionStart") == 5
+    js("var sub=field.querySelectorAll('.workspace-md-find input')[1];sub.focus();sub.value='苹果'")
+    screenshot("find")
+    key(Qt.Key.Key_Return)
+    assert js("area.value") == "苹 🍎 苹果", js("area.value")
+    key(Qt.Key.Key_Escape)
+    assert js("document.activeElement===area && !field.querySelector('.workspace-md-find')")
+    key(Qt.Key.Key_Z, ctrl)
+    assert js("area.value") == "苹 🍎 苹"
+    js("area.setSelectionRange(0,1)")
+    key(Qt.Key.Key_F, ctrl)
+    js("sub=field.querySelectorAll('.workspace-md-find input')[1];sub.focus();sub.value='梨'")
+    key(Qt.Key.Key_Return, shift)
+    assert js("area.value") == "梨 🍎 梨", js("area.value")
+    assert not add.history
+    key(Qt.Key.Key_Escape)
+    key(Qt.Key.Key_Z, ctrl)
+    assert js("area.value") == "苹 🍎 苹"
+    print("Scroll, composition events, field search, replace and single-step undo OK")
     value = "# 例子\n\n{{c1::\n\n```cpp\nstd::vector<int> a;\n```\n\n}}"
     type_text(value)
     js("document.querySelector('.plain-text-badge button').click()")
@@ -381,6 +465,11 @@ def run(phase, base):
     wait(280)
     js("var src=document.querySelector('.workspace-source textarea');src.focus();src.select()")
     wait(100)
+    key(Qt.Key.Key_F, ctrl)
+    assert js("!!document.querySelector('.workspace-md-find')")
+    key(Qt.Key.Key_Escape)
+    assert js("document.activeElement===src")
+    js("src.select()")
     key(Qt.Key.Key_G, ctrl | shift)
     wait(860)
     assert js("src.value") == "{{c1::甲}} 和 {{c1::乙}}"

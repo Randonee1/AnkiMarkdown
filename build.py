@@ -23,6 +23,7 @@ FILES = (
     "templates.py",
     "native.py",
     "native.js",
+    "source.js",
     "native.css",
     "card.css",
     "card.js",

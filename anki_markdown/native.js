@@ -1,5 +1,5 @@
 // Runs in Anki's own editor webview. Both native inputs share the same store.
-function createMarkdown(css) {
+function createMarkdown(css, enhanceSource) {
     const style = document.createElement("style");
     style.textContent = css;
     document.head.append(style);
@@ -130,6 +130,7 @@ function createMarkdown(css) {
         let pending = false;
         let timer;
         const send = (action, ...args) => session.send([action, index, ...args]);
+        const sourceView = enhanceSource(area, session, replace, insertCode);
 
         function fit() {
             if (panel.hidden || !area.clientWidth) return;
@@ -137,10 +138,12 @@ function createMarkdown(css) {
             area.style.height = "auto";
             area.style.height = Math.min(340, area.scrollHeight) + "px";
             area.scrollTop = top;
+            sourceView.refresh();
         }
 
         function showMarkdown(show) {
             closePrompt();
+            sourceView.closeSearch();
             panel.hidden = !show;
             toggle.setAttribute("aria-pressed", String(show));
             updateControls();
@@ -163,7 +166,11 @@ function createMarkdown(css) {
             requestAnimationFrame(() => {
                 if (session !== active || panel.hidden) return;
                 fit();
-                if (focus) area.focus();
+                if (focus) {
+                    area.focus({preventScroll: true});
+                    if (area.getBoundingClientRect().top >= window.innerHeight)
+                        area.scrollIntoView({block: "nearest"});
+                }
             });
         }
 
@@ -280,7 +287,7 @@ function createMarkdown(css) {
             input.value = value;
             label.append("挖空提示", input, "回车保存，留空删除，Esc 取消");
             prompt = label;
-            area.before(label);
+            sourceView.editor.before(label);
             input.addEventListener("keydown", event => {
                 event.stopPropagation();
                 if (event.isComposing || event.keyCode === 229) return;
@@ -381,7 +388,12 @@ function createMarkdown(css) {
         });
 
         area.addEventListener("keydown", e => {
-            if (e.isComposing || e.keyCode === 229) return;
+            if (e.isComposing || e.keyCode === 229 || sourceView.composing) return;
+            if (sourceView.handleKey(e)) {
+                e.preventDefault();
+                e.stopPropagation();
+                return;
+            }
             const key = e.key.toLowerCase();
             if (session.lists && e.key === "Enter" && !e.ctrlKey && !e.metaKey &&
                 !e.altKey && !e.shiftKey && continueList()) {
@@ -429,6 +441,7 @@ function createMarkdown(css) {
             current: () => read(store),
             setSource,
             remove() {
+                sourceView.closeSearch();
                 clearTimeout(timer);
                 clearTimeout(checkTimer);
                 container.removeEventListener("keydown", toggleKey, true);
