@@ -2,16 +2,16 @@
 
 在 Anki 桌面端的「添加」和「浏览」窗口里写 Markdown。上方保留原生富文本编辑器，下方共用一个源码区。点 `MD` 写 Markdown，点 `<>` 切换到原生 HTML，点已选中的按钮收起源码区。每个字段可以单独切换。
 
-[下载 v0.2.0 预览版](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.2.0) · [设计参考和验证范围](docs/research.md)
+[下载 v0.2.1 预览版](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.2.1) · [设计参考和验证范围](docs/research.md)
 
 ## 安装与试用
 
 在 Linux 的 Anki Desktop 26.11、默认 Qt 编辑器中验证。macOS 和 Windows 尚未实机验证。按住 Shift 打开的实验编辑器暂不支持。
 
-1. 下载 `AnkiMarkdown-0.2.0.ankiaddon`。在 Anki 中选择「工具 → 插件 → 从文件安装」，然后重启。已有 v0.1.0 的用户可直接升级，沿用现有笔记类型和卡片。
+1. 下载 `AnkiMarkdown-0.2.1.ankiaddon`。在 Anki 中选择「工具 → 插件 → 从文件安装」，然后重启。旧版用户可直接升级，沿用现有笔记类型和卡片。
 2. 首次使用时，点击「工具 → AnkiMarkdown · 创建笔记类型」。该操作只创建新类型。安装和启动不会自动迁移笔记或更改同步设置。
-3. 在「添加」里选择 `AnkiMarkdown`，点 `Content` 右上角的 `MD`，在下方写 Markdown。上方实时显示渲染结果，也能直接编辑。直接在富文本区打星号仍按普通文本处理。空字段保持空白，输入内容后可在字段名右侧使用 Markdown 操作。
-4. 普通问答直接在 `Content` 写问题，把答案写在 `Extra`。需要挖空时选中正文中的答案，点击「挖空」。多个相同编号一起揭示，不同编号分别出卡。
+3. 在「添加」里选择 `AnkiMarkdown`，点 `Content` 右上角的 `MD`，在下方写 Markdown。上方实时显示渲染结果，也能直接编辑。直接在富文本区打星号仍按普通文本处理。空字段保持空白。
+4. 普通问答直接在 `Content` 写问题，把答案写在 `Extra`。需要挖空时，在 Markdown 区选中答案按 `Ctrl+Shift+C`。多个相同编号一起揭示，不同编号分别出卡。
 
 使用已有的 `Anki` 开发笔记类型时，如果字段顺序和类型匹配，也可以直接使用插件。`Anki-Basic`、`Anki-Cloze`、`Function` 和内置笔记类型均保持原有编辑方式。安装包没有批量迁移工具。
 
@@ -38,9 +38,9 @@ std::vector<int> values{1, 2, 3};
 | 开关当前字段的 Markdown | 点 `MD` 或按 `Ctrl+Alt+M` |
 | 从 Markdown 切到 HTML | 点 `<>` 或按 `Ctrl+Shift+X` |
 | 格式 | `Ctrl+B` 加粗，`Ctrl+I` 斜体 |
-| 代码 | 选中单行点「代码」插入行内代码。多行或空选区插入代码块 |
-| 新挖空 / 复用编号 | `Ctrl+Shift+C` / `Ctrl+Alt+Shift+C` |
-| 清除挖空 | 点「取消挖空」，保留答案文字 |
+| 代码 | `Ctrl+Shift+K` 将单行选区设为行内代码。多行或空选区插入代码块 |
+| 在 `Content` 新建挖空 / 复用编号 | `Ctrl+Shift+C` / `Ctrl+Alt+Shift+C` |
+| 取消 `Content` 的全部挖空 | `Ctrl+Alt+U` 移除全部挖空标记和提示，保留答案文字。按 `Ctrl+Z` 可撤销 |
 | 续写列表 | 行尾回车续写，空列表项回车结束。`Shift+Enter` 只换行 |
 | 图片 | 粘贴 PNG 截图，图片写入当前收藏库媒体目录。其他格式可使用原生富文本区 |
 | 公式 | 行内 `$x^2$`，独立公式 `$$x^2$$`，也支持 `\(…\)` 和 `\[…\]` |

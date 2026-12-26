@@ -13,8 +13,7 @@
   border-radius:6px; background:$paper; }
 #mdEditor QPushButton::menu-indicator { image:none; width:0; }
 #mdEditor QPushButton:hover, #mdEditor QComboBox:hover { background:$soft; border-color:$mute; }
-#mdEditor QPushButton:checked, #mdEditor QPushButton#accent {
+#mdEditor QPushButton:checked {
   color:$ink; background:$soft; border-color:$mute; font-weight:600; }
-#mdEditor QPushButton#accent:hover { border-color:$ink; }
 #mdEditor QPushButton:disabled { color:$mute; background:$soft; }
 #mdEditor QSplitter::handle { background:transparent; }

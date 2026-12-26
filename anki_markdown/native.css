@@ -1,7 +1,6 @@
 /* Reserve exactly the same space in every state. Anki's global button:hover
    otherwise adds a 1px border and shifts the entire field, including its label. */
-.field-state button:is(.workspace-md-toggle, .workspace-md-restore),
-.field-state .workspace-source-bar button {
+.field-state button:is(.workspace-md-toggle, .workspace-md-restore) {
     appearance: none;
     box-sizing: border-box;
     flex: none;
@@ -25,19 +24,11 @@
 }
 .field-state button.workspace-md-toggle[aria-pressed="true"],
 .field-state button.workspace-md-toggle:is(:hover, :focus-visible),
-.field-state button.workspace-md-restore:is(:hover, :focus-visible),
-.field-state .workspace-source-bar button:is(:hover, :focus-visible) {
+.field-state button.workspace-md-restore:is(:hover, :focus-visible) {
     opacity: 1;
 }
 .field-state .workspace-md-toggle[aria-pressed="true"] + .plain-text-badge { opacity: .4; }
 .field-state .workspace-md-toggle[aria-pressed="true"] + .plain-text-badge:hover { opacity: .8; }
-.field-state .workspace-source-bar:not([hidden]) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: end;
-    flex-wrap: wrap;
-    column-gap: .35em;
-}
 .field-state:has(.workspace-md-toggle) { align-items: center; flex-wrap: wrap; }
 .field-state .workspace-md-restore { color: var(--fg); }
 
@@ -45,7 +36,6 @@
 .plain-text-input:has(> .workspace-source) { contain: inline-size; }
 .plain-text-input:has(> .workspace-source:not([hidden])) > .code-mirror,
 .workspace-source[hidden],
-.field-state .workspace-source-bar[hidden],
 .field-state .workspace-md-restore[hidden] { display: none; }
 .workspace-source {
     background: var(--canvas-code);

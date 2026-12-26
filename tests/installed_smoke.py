@@ -157,7 +157,9 @@ def run(phase, base):
         var field = document.querySelector('.field-container'),
             area = field.querySelector('.workspace-source textarea'),
             md = field.querySelector('.workspace-md-toggle'),
-            actions = field.querySelectorAll('.workspace-source-bar button'),
+            hasActions = () => !!document.querySelector('.workspace-source-bar') ||
+                [...document.querySelectorAll('.field-container button')].some(
+                    b => ['挖空','代码','取消挖空'].includes(b.textContent.trim())),
             restore = field.querySelector('.workspace-md-restore'),
             rich = field.querySelector('.rich-text-input'),
             pane = field.querySelector('.plain-text-input'),
@@ -167,7 +169,7 @@ def run(phase, base):
                 const {x, y, width, height} = el.getBoundingClientRect();
                 return [x,y,width,height];
             },
-            geometry = () => [md, ...actions, restore, html, rich, pane, area,
+            geometry = () => [md, restore, html, rich, pane, area,
                 document.querySelectorAll('.field-container')[1]].map(rect),
             mode = () => [!!rich.offsetHeight, !!area.offsetHeight, !!cm()?.offsetHeight];
         """
@@ -178,7 +180,7 @@ def run(phase, base):
     assert js("document.activeElement === area && pane.contains(area)")
     assert js("rect(pane)[1] >= rich.getBoundingClientRect().bottom")
     assert js("!area.value && !area.placeholder && !pane.innerText.trim()")
-    assert js("[...actions,restore].every(b=>!b.offsetHeight)")
+    assert js("!hasActions() && !restore.offsetHeight")
     assert js(
         "getComputedStyle(area.parentElement).backgroundColor === getComputedStyle(cm()).backgroundColor"
     )
@@ -199,7 +201,8 @@ def run(phase, base):
     type_text(example)
     wait(320)
     js("area.setSelectionRange(0,0)")
-    check_hover("md", "actions[0]", "actions[1]", "actions[2]", "html")
+    assert not js("hasActions()")
+    check_hover("md", "html")
     screenshot("native-editor")
     position = js("rect(pane).slice(0,3)")
     pointer("html", click=True)
@@ -242,9 +245,7 @@ def run(phase, base):
     js("area.focus(); area.select()")
     assert js("document.activeElement === area && area.selectionEnd === area.value.length")
     key(Qt.Key.Key_Backspace)
-    assert js("!area.value && !pane.innerText.trim() && !actions[0].offsetHeight"), js(
-        "[area.value, pane.innerText, actions[0].offsetHeight]"
-    )
+    assert js("!area.value && !pane.innerText.trim() && !hasActions()")
     assert not add.editor.note["Content"]
     print("Empty state, per-field source switching, keyboard, focus and hover geometry OK")
     js(
@@ -267,11 +268,27 @@ def run(phase, base):
     type_text("```sh\n- not a list")
     key(Qt.Key.Key_Return)
     assert js("area.value").endswith("not a list\n")
+    type_text("甲和乙")
+    js("area.setSelectionRange(0, 1)")
+    key(Qt.Key.Key_C, ctrl | shift)
+    assert js("area.value") == "{{c1::甲}}和乙"
+    js("area.setSelectionRange(area.value.length - 1, area.value.length)")
+    key(Qt.Key.Key_C, ctrl | alt | shift)
+    assert js("area.value") == "{{c1::甲}}和{{c1::乙}}"
+    assert not js("hasActions()")
+    key(Qt.Key.Key_U, ctrl | alt)
+    assert js("area.value") == "甲和乙"
+    key(Qt.Key.Key_Z, ctrl)
+    assert js("area.value") == "{{c1::甲}}和{{c1::乙}}"
+    type_text("a\nb")
+    js("area.select()")
+    key(Qt.Key.Key_K, ctrl | shift)
+    assert js("area.value") == "```\na\nb\n```\n"
     type_text("x+y")
-    js(
-        "area.select();[...document.querySelectorAll('.workspace-source-bar button')].find(b=>b.textContent==='代码').click()"
-    )
+    js("area.select()")
+    key(Qt.Key.Key_K, ctrl | shift)
     assert js("area.value") == "`x+y`"
+    print("Button-free cloze, shared numbering, uncloze, undo and code shortcuts OK")
     js("area.setSelectionRange(area.value.length,area.value.length)")
     image = QImage(12, 12, QImage.Format.Format_ARGB32)
     image.fill(Qt.GlobalColor.blue)

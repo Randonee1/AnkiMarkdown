@@ -62,17 +62,7 @@ class Panel(QWidget):
         self.actions = QHBoxLayout()
         self.actions.setSpacing(6)
         outer.addLayout(self.actions)
-        cloze = button("挖空", "挖空  Ctrl+Shift+C\n同一编号  Ctrl+Alt+Shift+C", self.cloze)
-        cloze.setObjectName("accent")
-        self.actions.addWidget(cloze)
-        self.clear_clozes = button(
-            "取消挖空", "保留答案文字，去掉所有挖空和提示。可按 Ctrl+Z 撤销。", self.uncloze
-        )
-        self.actions.addWidget(self.clear_clozes)
         self.actions.addWidget(button("加粗", "加粗  Ctrl+B", lambda: self.active.wrap("**", "**")))
-        self.actions.addWidget(
-            button("代码", "行内代码  Ctrl+E", lambda: self.active.wrap("`", "`"))
-        )
         self.actions.addWidget(button("公式", "插入行内公式", lambda: self.active.wrap("$", "$")))
         self.actions.addWidget(button("图片", "插入本地图片，也可直接粘贴", self.image))
         self.actions.addStretch()
@@ -132,11 +122,15 @@ class Panel(QWidget):
         self.status = label("", "subtle")
         bottom.addWidget(self.status)
         outer.addLayout(bottom)
+        uncloze = QShortcut(QKeySequence("Ctrl+Alt+U"), self.fields["Content"])
+        uncloze.setContext(Qt.ShortcutContext.WidgetShortcut)
+        uncloze.activated.connect(self.uncloze)
         for key, fn in [
             ("Ctrl+Shift+C", self.cloze),
             ("Ctrl+Alt+Shift+C", lambda: self.cloze(same=True)),
             ("Ctrl+B", lambda: self.active.wrap("**", "**")),
             ("Ctrl+E", lambda: self.active.wrap("`", "`")),
+            ("Ctrl+Shift+K", lambda: self.active.wrap("`", "`")),
             ("Ctrl+P", self.toggle.click),
             ("Ctrl+Shift+T", self.tags.setFocus),
             ("Ctrl+Shift+Return", self.flip),
@@ -176,7 +170,6 @@ class Panel(QWidget):
             field.setPlainText(self.draft.sources[key])
         self.tags.setText(" ".join(note.tags))
         self.preview.note = note
-        self.clear_clozes.setEnabled(bool(numbers(note)))
         self.preview.ord.clear()
         self.preview.front.setChecked(True)
         self.status.setText("开发副本" if self.editor.addMode else "开发副本 · 自动保存")
@@ -213,8 +206,6 @@ class Panel(QWidget):
         if self.loading:
             return
         self.draft.change(key, self.fields[key].toPlainText())
-        if key == "Content":
-            self.clear_clozes.setEnabled(bool(numbers(self.draft.note)))
         self.modified()
 
     def modified(self):
@@ -258,7 +249,7 @@ class Panel(QWidget):
             initiator=self.editor
         )
 
-    def cloze(self, checked=False, *, same=False):
+    def cloze(self, *, same=False):
         content = self.fields["Content"]
         n = max(numbers(self.draft.note), default=0)
         ordinal = max(n, 1) if same else n + 1
@@ -267,6 +258,8 @@ class Panel(QWidget):
     def uncloze(self):
         content = self.fields["Content"]
         source = without_clozes(content.toPlainText())
+        if source == content.toPlainText():
+            return
         cursor = content.textCursor()
         cursor.select(QTextCursor.SelectionType.Document)
         cursor.insertText(source)
@@ -293,7 +286,6 @@ class Panel(QWidget):
             self.fields[key].setPlainText(source)
         self.loading = False
         self.sample = name
-        self.clear_clozes.setEnabled(bool(numbers(self.draft.note)))
         self.status.setText("示例 · 尚未添加" if name else "开发副本")
         self.preview.ord.clear()
         self.preview.back.setChecked(bool(name))

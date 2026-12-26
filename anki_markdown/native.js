@@ -48,10 +48,6 @@ function createMarkdown(css) {
         panel.className = "workspace-source";
         panel.id = "anki-md-source-" + index;
         panel.hidden = true;
-        const bar = document.createElement("span");
-        bar.className = "workspace-source-bar";
-        bar.setAttribute("role", "group");
-        bar.setAttribute("aria-label", name + " Markdown 操作");
         const area = document.createElement("textarea");
         area.rows = 1;
         area.spellcheck = false;
@@ -71,7 +67,6 @@ function createMarkdown(css) {
         error.hidden = true;
         function updateControls() {
             const empty = !area.value.trim();
-            bar.hidden = panel.hidden || empty;
             restore.hidden = panel.hidden || original === null || area.value === original;
             warning.hidden = original === null || empty;
             warning.textContent = warning.hidden ? "" : restore.hidden
@@ -87,7 +82,7 @@ function createMarkdown(css) {
         toggle.setAttribute("aria-pressed", "false");
         toggle.setAttribute("aria-controls", panel.id);
         restore.className = "workspace-md-restore";
-        header.prepend(restore, bar);
+        header.prepend(restore);
         htmlBadge.before(toggle);
         // One native collapsible, two mutually exclusive source views. Keep
         // Markdown out of CodeMirror, whose content is bound to Anki's HTML.
@@ -308,19 +303,14 @@ function createMarkdown(css) {
             };
             reader.readAsDataURL(file);
         });
-        const codeButton = button("代码", "将选区设为代码，空选区插入代码块", insertCode);
 
-        if (index === 0) {
-            bar.append(button("挖空", "选中文字挖空 (Ctrl/⌘+Shift+C)", () => cloze(false)));
-            bar.append(codeButton);
-            bar.append(button("取消挖空", "移除本字段的所有挖空，保留答案", () => {
-                const seq = revision;
-                session.send(["uncloze", index, area.value], value => {
-                    if (seq === revision && value != null && value !== area.value)
-                        replace(0, area.value.length, value);
-                });
-            }));
-        } else bar.append(codeButton);
+        function uncloze() {
+            const seq = revision, source = area.value;
+            session.send(["uncloze", index, source], value => {
+                if (seq === revision && document.activeElement === area && area.value === source &&
+                    value != null && value !== source) replace(0, source.length, value);
+            });
+        }
 
         area.addEventListener("keydown", e => {
             if (e.isComposing || e.keyCode === 229) return;
@@ -335,7 +325,12 @@ function createMarkdown(css) {
                 toggleMarkdown();
                 toggle.focus();
             } else if (e.ctrlKey || e.metaKey) {
-                if (index === 0 && e.shiftKey && key === "c") cloze(e.altKey);
+                // Option may change e.key on macOS. Use the physical key for
+                // these combinations, without overriding AltGr text entry.
+                if (e.getModifierState("AltGraph")) return;
+                if (index === 0 && e.shiftKey && (key === "c" || e.code === "KeyC")) cloze(e.altKey);
+                else if (index === 0 && e.altKey && !e.shiftKey && e.code === "KeyU") uncloze();
+                else if (e.shiftKey && !e.altKey && key === "k") insertCode();
                 else if (!e.shiftKey && !e.altKey && key === "b") wrap("**", "**");
                 else if (!e.shiftKey && !e.altKey && key === "i") wrap("*", "*");
                 else return;
@@ -368,7 +363,6 @@ function createMarkdown(css) {
                 visibility.disconnect();
                 observer.disconnect();
                 restore.remove();
-                bar.remove();
                 toggle.remove();
                 panel.remove();
                 previewCSS.remove();
