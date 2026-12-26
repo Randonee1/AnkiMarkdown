@@ -224,8 +224,12 @@ function createMarkdown(css) {
 
         area.addEventListener("input", update);
         area.addEventListener("compositionend", update);
-        area.addEventListener("blur", flush);
+        area.addEventListener("blur", () => {
+            session.send(["focus", null]);
+            flush();
+        });
         area.addEventListener("focus", () => {
+            session.send(["focus", index]);
             if (pending) return;
             const seq = revision;
             session.send(["read", index, read(store)], result => {

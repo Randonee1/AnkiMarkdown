@@ -365,6 +365,34 @@ def run(phase, base):
     print("Native editor, original Markdown, HTML, C++ cloze and rendering OK")
     add.close()
     wait(600)
+    # Exercise Qt's Browser shortcuts, not just a standalone WebView.
+    QTest.keyClick(mw, Qt.Key.Key_F15)
+    grouped = col.new_note(col.models.get(mid))
+    Draft(grouped).change("Content", "{{c1::甲}} 和 {{c2::乙}}")
+    col.add_note(grouped, 1)
+    cards = grouped.card_ids()
+    browser = aqt.dialogs.open("Browser", mw, search=(f"nid:{grouped.id}",))
+    browser.resize(1350, 890)
+    wait(1050)
+    web = browser.editor.web
+    browser.activateWindow()
+    web.setFocus()
+    js("document.querySelector('.workspace-md-toggle').click()")
+    wait(280)
+    js("var src=document.querySelector('.workspace-source textarea');src.focus();src.select()")
+    wait(100)
+    key(Qt.Key.Key_G, ctrl | shift)
+    wait(860)
+    assert js("src.value") == "{{c1::甲}} 和 {{c1::乙}}"
+    assert js("document.querySelector('.workspace-source').innerText.includes('c2 可能留下空卡')")
+    saved = col.get_note(grouped.id)
+    assert Draft(saved).sources["Content"] == js("src.value")
+    assert saved.card_ids() == cards
+    if folder := os.environ.get("ANKIMARKDOWN_SCREENSHOTS"):
+        assert web.grab().save(str(Path(folder) / "browser-check.png"))
+    browser.close()
+    wait(700)
+    print("Browser shortcuts, empty card diagnostic, card IDs and auto-save OK")
     mw.close()
     wait(820)
 

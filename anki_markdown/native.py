@@ -12,6 +12,7 @@ from pathlib import Path
 
 import aqt
 from aqt import gui_hooks
+from aqt.qt import QEvent, QObject, Qt
 
 from .clozes import checks, command
 from .engine import ADDON_MODEL, BASIC, FIELDS, MODEL, VISIBLE, Draft, numbers
@@ -23,6 +24,47 @@ STYLE = (HERE / "native.css").read_text()
 SEQUENCE = itertools.count(1)
 PREFIX = "ankimarkdown:"
 DEFAULTS = json.loads((HERE / "config.json").read_text())
+
+
+class SourceShortcuts(QObject):
+    """Give the focused textarea priority over conflicting browser actions."""
+
+    def __init__(self, parent, index):
+        super().__init__(parent)
+        ctrl = Qt.KeyboardModifier.ControlModifier
+        shift = Qt.KeyboardModifier.ShiftModifier
+        alt = Qt.KeyboardModifier.AltModifier
+        self.keys = {
+            ctrl: "BIYZ",
+            ctrl | shift: "KZX",
+        }
+        if index == 0:
+            self.keys[ctrl | shift] += "CGHU"
+            self.keys[ctrl | alt | shift] = "C"
+            self.keys[ctrl | alt] = "U"
+
+    def eventFilter(self, target, event):
+        if event.type() != QEvent.Type.ShortcutOverride:
+            return False
+        keys = self.keys.get(event.modifiers(), "")
+        if any(event.key() == ord(key) for key in keys):
+            event.accept()
+            return True
+        return False
+
+
+def source_focus(editor, index):
+    handler = getattr(editor, "markdown_shortcuts", None)
+    target = editor.web.focusProxy()
+    if not target:
+        return
+    if handler is not None:
+        target.removeEventFilter(handler)
+        handler.deleteLater()
+        editor.markdown_shortcuts = None
+    if index is not None:
+        editor.markdown_shortcuts = SourceShortcuts(editor.web, index)
+        target.installEventFilter(editor.markdown_shortcuts)
 
 
 def paste_image(col, encoded):
@@ -109,6 +151,9 @@ class Session:
             self.display = args[0]
             self.mounted = True
             return
+        if action == "focus":
+            source_focus(self.editor, args[0])
+            return
         index, *args = args
         if not 0 <= index < len(VISIBLE):
             return
@@ -173,6 +218,8 @@ class Session:
 def will_load(js, note, editor, *, settings=None):
     cleanup = "window.ankiMD?.dispose();"
     previous = getattr(editor, "markdown_session", None)
+    if previous:
+        source_focus(editor, None)
     editor.markdown_session = None
     if (
         tuple(note.keys()) != FIELDS
