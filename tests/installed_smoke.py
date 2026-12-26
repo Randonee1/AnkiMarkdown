@@ -1,5 +1,6 @@
 """Install using Anki's installer, restart and exercise the package in a temporary profile."""
 
+import json
 import os
 import subprocess
 import sys
@@ -20,7 +21,8 @@ def run(phase, base):
     )
     import aqt
     from aqt.profiles import ProfileManager
-    from aqt.qt import QImage, Qt
+    from aqt.qt import QEvent, QImage, QMouseEvent, QPoint, Qt
+    from aqt.theme import Theme
     from PyQt6.QtTest import QTest
 
     wait = QTest.qWait
@@ -29,6 +31,7 @@ def run(phase, base):
         pm.setupMeta()
         pm.create("test")
         pm.load("test")
+        pm.set_theme(Theme[os.environ.get("ANKIMARKDOWN_TEST_THEME", "DARK")])
         pm.meta.update(defaultLang="zh_CN", firstRun=False, updates=False)
         pm.profile.update(autoSync=False, syncMedia=False)
         pm.save()
@@ -93,8 +96,6 @@ def run(phase, base):
         wait(170)
 
     def type_text(value):
-        import json
-
         js(
             "area.focus();area.select();document.execCommand('insertText',false,"
             + json.dumps(value)
@@ -102,16 +103,150 @@ def run(phase, base):
         )
         wait(160)
 
+    def screenshot(name):
+        if folder := os.environ.get("ANKIMARKDOWN_SCREENSHOTS"):
+            wait(200)
+            assert add.grab().save(str(Path(folder) / f"{name}.png"))
+
+    def mouse_move(point):
+        # Deliver to the WebEngine widget directly. Other offscreen Qt windows
+        # can overlap this dialog in the virtual desktop's coordinate system.
+        widget = web.focusProxy()
+        app.sendEvent(
+            widget,
+            QMouseEvent(
+                QEvent.Type.MouseMove,
+                point.toPointF(),
+                widget.mapToGlobal(point).toPointF(),
+                Qt.MouseButton.NoButton,
+                Qt.MouseButton.NoButton,
+                Qt.KeyboardModifier.NoModifier,
+            ),
+        )
+        wait(85)
+
+    def pointer(target, *, click=False):
+        x, y, width, height = js(f"rect({target})")
+        assert width and height, target
+        scale = web.zoomFactor()
+        point = QPoint(round((x + width / 2) * scale), round((y + height / 2) * scale))
+        mouse_move(point)
+        assert js(f"{target}.matches(':hover')"), (
+            target,
+            js(f"document.elementFromPoint({x + width / 2},{y + height / 2})?.className"),
+            js("[...document.querySelectorAll(':hover')].slice(-3).map(e => e.className)"),
+        )
+        if click:
+            QTest.mouseClick(web.focusProxy(), Qt.MouseButton.LeftButton, pos=point)
+            wait(260)
+
+    def check_hover(*targets):
+        # Include neighbouring controls and the next field. Real pointer events
+        # are needed to exercise Anki's global button:hover CSS.
+        before = js("geometry()")
+        for target in targets:
+            pointer(target)
+            assert js("geometry()") == before, target
+        mouse_move(QPoint(10, 10))
+        assert js("!field.querySelector('button:hover')")
+        assert js("geometry()") == before
+
     assert js("document.querySelectorAll('.workspace-md-toggle').length") == 4
     js(
-        "var area=document.querySelector('.workspace-source textarea');document.querySelector('.workspace-md-toggle').click()"
+        """
+        var field = document.querySelector('.field-container'),
+            area = field.querySelector('.workspace-source textarea'),
+            md = field.querySelector('.workspace-md-toggle'),
+            actions = field.querySelectorAll('.workspace-source-bar button'),
+            restore = field.querySelector('.workspace-md-restore'),
+            rich = field.querySelector('.rich-text-input'),
+            pane = field.querySelector('.plain-text-input'),
+            html = field.querySelector('.plain-text-badge button'),
+            cm = () => pane.querySelector('.CodeMirror'),
+            rect = el => {
+                const {x, y, width, height} = el.getBoundingClientRect();
+                return [x,y,width,height];
+            },
+            geometry = () => [md, ...actions, restore, html, rich, pane, area,
+                document.querySelectorAll('.field-container')[1]].map(rect),
+            mode = () => [!!rich.offsetHeight, !!area.offsetHeight, !!cm()?.offsetHeight];
+        """
     )
+    assert js("mode()") == [True, False, False]
+    pointer("md", click=True)
+    assert js("mode()") == [True, True, False]
+    assert js("document.activeElement === area && pane.contains(area)")
+    assert js("rect(pane)[1] >= rich.getBoundingClientRect().bottom")
+    assert js("!area.value && !area.placeholder && !pane.innerText.trim()")
+    assert js("[...actions,restore].every(b=>!b.offsetHeight)")
+    assert js(
+        "getComputedStyle(area.parentElement).backgroundColor === getComputedStyle(cm()).backgroundColor"
+    )
+    screenshot("empty")
+    check_hover("md", "html")
+    ctrl = Qt.KeyboardModifier.ControlModifier
+    alt = Qt.KeyboardModifier.AltModifier
+    shift = Qt.KeyboardModifier.ShiftModifier
+    key(Qt.Key.Key_M, ctrl | alt)
+    wait(120)
+    assert js("mode()") == [True, False, False]
+    pointer("md", click=True)
+    example = (
+        "# C++ 向量\n\n用 **动态数组** 存储一组整数。\n\n"
+        "```cpp\nstd::vector<int> values{1, 2, 3};\n```\n\n"
+        "如何获取元素个数？ {{c1::`values.size()`}}"
+    )
+    type_text(example)
+    wait(320)
+    js("area.setSelectionRange(0,0)")
+    check_hover("md", "actions[0]", "actions[1]", "actions[2]", "html")
+    screenshot("native-editor")
+    position = js("rect(pane).slice(0,3)")
+    pointer("html", click=True)
+    assert js("mode()") == [True, False, True]
+    assert js("rect(pane).slice(0,3)") == position
+    assert js("cm().CodeMirror.hasFocus() && cm().CodeMirror.getValue().includes('<strong>')")
+    screenshot("native-html")
+    key(Qt.Key.Key_M, ctrl | alt)
+    assert js("mode()") == [True, True, False]
+    assert js("area.value") == example
+    key(Qt.Key.Key_X, ctrl | shift)
+    assert js("mode()") == [True, False, True]
+    pointer("html", click=True)
+    assert js("mode()") == [True, False, False]
+    pointer("md", click=True)
+    pointer("md", click=True)
+    assert js("mode()") == [True, False, False]
+    pointer("md", click=True)
+    assert js("area.value") == example
+    # Another field can be in HTML mode independently. Switching an empty
+    # field or deleting a source should never insert text into either view.
     js(
-        "area.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,ctrlKey:true,altKey:true,code:'KeyM'}))"
+        """
+        var extra = document.querySelectorAll('.field-container')[1],
+            extraMD = extra.querySelector('.workspace-md-toggle'),
+            extraHTML = extra.querySelector('.plain-text-badge button');
+        extraMD.click();
+        """
     )
-    wait(100)
-    assert not js("area.offsetHeight")
-    js("document.querySelector('.workspace-md-toggle').click()")
+    wait(250)
+    assert js("extra.querySelector('.workspace-source textarea').offsetHeight")
+    assert js("mode()") == [True, True, False]
+    js("extraHTML.click()")
+    wait(200)
+    assert js("extra.querySelector('.CodeMirror').offsetHeight")
+    assert not js("extra.querySelector('.workspace-source textarea').offsetHeight")
+    assert js("mode()") == [True, True, False]
+    js("extraHTML.click()")
+    wait(220)  # Anki asynchronously refocuses Extra after closing its HTML editor.
+    js("area.focus(); area.select()")
+    assert js("document.activeElement === area && area.selectionEnd === area.value.length")
+    key(Qt.Key.Key_Backspace)
+    assert js("!area.value && !pane.innerText.trim() && !actions[0].offsetHeight"), js(
+        "[area.value, pane.innerText, actions[0].offsetHeight]"
+    )
+    assert not add.editor.note["Content"]
+    print("Empty state, per-field source switching, keyboard, focus and hover geometry OK")
     js(
         "require('anki/NoteEditor').instances[0].fields[0].editingArea.content.set('<span style=\"color:red\">legacy</span>')"
     )
@@ -119,7 +254,8 @@ def run(phase, base):
     assert js("!document.querySelector('.workspace-md-warning').hidden")
     original = add.editor.note["Content"]
     type_text("**temporary**")
-    js("document.querySelector('.workspace-md-warning button').click()")
+    check_hover("restore")
+    pointer("restore", click=True)
     wait(240)
     assert add.editor.note["Content"] == original
     print("Toggle and exact styled-HTML restore OK")
@@ -178,6 +314,6 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as tmp:
             for phase in ("install", "restart"):
                 subprocess.run(
-                    [sys.executable, "-Bu", __file__, phase, tmp], check=True, timeout=32
+                    [sys.executable, "-Bu", __file__, phase, tmp], check=True, timeout=50
                 )
         print("OK")

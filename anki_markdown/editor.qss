@@ -3,19 +3,18 @@
 #mdEditor QFrame#paper { background:$paper; border:1px solid $border; border-radius:10px; }
 #mdEditor QScrollArea, #mdEditor QScrollArea>QWidget>QWidget { border:none; background:transparent; }
 #mdEditor QPlainTextEdit, #mdEditor QLineEdit { color:$ink; border:1px solid $border;
-  background:$paper; border-radius:7px; padding:7px; selection-background-color:$tint;
-  selection-color:$blue; }
+  background:$paper; border-radius:7px; padding:7px; }
 #mdEditor QPlainTextEdit { font:16px "DejaVu Sans Mono","Noto Sans CJK SC"; }
-#mdEditor QPlainTextEdit:focus, #mdEditor QLineEdit:focus { border:1px solid $blue; }
+#mdEditor QPlainTextEdit:focus, #mdEditor QLineEdit:focus { border:1px solid $focus; }
 #mdEditor QLabel#key { color:$ink; font-weight:600; }
 #mdEditor QLabel#subtle { color:$mute; font-size:13px; }
-#mdEditor QLabel#mode { color:$blue; font-weight:600; padding:3px 6px; }
+#mdEditor QLabel#mode { color:$ink; font-weight:600; padding:3px 6px; }
 #mdEditor QPushButton, #mdEditor QComboBox { padding:6px 10px; border:1px solid $border;
   border-radius:6px; background:$paper; }
 #mdEditor QPushButton::menu-indicator { image:none; width:0; }
 #mdEditor QPushButton:hover, #mdEditor QComboBox:hover { background:$soft; border-color:$mute; }
 #mdEditor QPushButton:checked, #mdEditor QPushButton#accent {
-  color:$blue; background:$tint; border:1px solid $tint; font-weight:600; }
-#mdEditor QPushButton#accent:hover { border-color:$blue; }
+  color:$ink; background:$soft; border-color:$mute; font-weight:600; }
+#mdEditor QPushButton#accent:hover { border-color:$ink; }
 #mdEditor QPushButton:disabled { color:$mute; background:$soft; }
 #mdEditor QSplitter::handle { background:transparent; }

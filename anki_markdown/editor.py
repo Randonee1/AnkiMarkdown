@@ -31,11 +31,11 @@ from .engine import FIELDS, MODEL, VISIBLE, Draft, numbers, without_clozes
 from .examples import EXAMPLES
 from .widgets import Preview, SourceEdit, button, label, stylesheet
 
-PLACEHOLDERS = {
-    "Content": ("内容", "# 可选标题\n\n直接写问题，或选中文字按 Ctrl+Shift+C 挖空"),
-    "Extra": ("答案与补充", "普通卡的答案，或挖空卡的补充说明"),
-    "Memory Aid": ("记忆提示", "联想、口诀或例子"),
-    "Reference": ("相关资料", "网页、图片或 [说明](cidd…)"),
+LABELS = {
+    "Content": "内容",
+    "Extra": "答案与补充",
+    "Memory Aid": "记忆提示",
+    "Reference": "相关资料",
 }
 
 
@@ -105,16 +105,14 @@ class Panel(QWidget):
         stack = QVBoxLayout(canvas)
         stack.setContentsMargins(12, 9, 12, 10)
         stack.setSpacing(7)
-        for key, (zh, placeholder) in PLACEHOLDERS.items():
+        for key, zh in LABELS.items():
             bar = QHBoxLayout()
             bar.setSpacing(9)
             bar.addWidget(label(key))
             bar.addWidget(label(zh, "subtle"))
             bar.addStretch()
-            if key == "Content":
-                bar.addWidget(label("Markdown", "subtle"))
             stack.addLayout(bar)
-            edit = self.fields[key] = SourceEdit(self, key, placeholder)
+            edit = self.fields[key] = SourceEdit(self, key)
             edit.textChanged.connect(lambda name=key: self.changed(name))
             stack.addWidget(edit, {"Content": 7, "Extra": 3}.get(key, 2))
             if key != "Reference":
@@ -129,7 +127,6 @@ class Panel(QWidget):
         bottom.addWidget(label("标签", "subtle"))
         self.tags = TagEdit(self)
         self.tags.setCol(self.col)
-        self.tags.setPlaceholderText("用空格分隔标签")
         self.tags.textChanged.connect(self.changed_tags)
         bottom.addWidget(self.tags, 1)
         self.status = label("", "subtle")

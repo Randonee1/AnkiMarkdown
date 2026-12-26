@@ -8,6 +8,7 @@ from pathlib import Path
 from string import Template
 
 from aqt.qt import (
+    QApplication,
     QBuffer,
     QButtonGroup,
     QColor,
@@ -33,28 +34,16 @@ from .engine import numbers
 
 
 def palette():
-    if theme_manager.night_mode:
-        return {
-            "paper": "#27282b",
-            "ink": "#e6e7ec",
-            "soft": "#33353a",
-            "mute": "#abadb6",
-            "border": "#434449",
-            "blue": "#90bffc",
-            "tint": "#2d415d",
-            "code": "#86cdba",
-            "sym": "#c6a1f5",
-        }
+    colors = QApplication.palette()
     return {
-        "paper": "#ffffff",
-        "ink": "#202733",
-        "soft": "#f5f7fa",
-        "mute": "#667180",
-        "border": "#dce1e7",
-        "blue": "#155db8",
-        "tint": "#e9f2ff",
-        "code": "#117667",
-        "sym": "#7751a4",
+        "paper": colors.base().color().name(),
+        "ink": colors.text().color().name(),
+        "soft": colors.button().color().name(),
+        "mute": colors.placeholderText().color().name(),
+        "border": colors.mid().color().name(),
+        "focus": colors.highlight().color().name(),
+        "code": "#86cdba" if theme_manager.night_mode else "#117667",
+        "sym": "#c6a1f5" if theme_manager.night_mode else "#7751a4",
     }
 
 
@@ -86,7 +75,7 @@ class Syntax(QSyntaxHighlighter):
         (r"\*\*[^*]+\*\*", "ink", True),
         (r"`[^`]+`|^```.*|\$[^$]+\$", "code", False),
         (r"\[[^\]]*\]\(.+?\)", "sym", False),
-        (r"\{\{c[\d,]+::|\}\}", "blue", True),
+        (r"\{\{c[\d,]+::|\}\}", "ink", True),
     )
 
     def __init__(self, doc):
@@ -111,12 +100,11 @@ def units(text):
 
 
 class SourceEdit(QPlainTextEdit):
-    def __init__(self, panel, name, placeholder):
+    def __init__(self, panel, name):
         super().__init__()
         self.panel = panel
         self.key = name
         self.setAccessibleName(name)
-        self.setPlaceholderText(placeholder)
         self.setTabChangesFocus(True)
         self.setTabStopDistance(40)
         self.syntax = Syntax(self.document())
@@ -232,7 +220,7 @@ class Preview(QFrame):
         if not self.note["Content"]:
             self.mode.clear()
             self.card = None
-            side = '<div style="text-align:center;margin:26vh 1em 0;opacity:.62;font-size:16px">在 Content 中输入内容，即可预览卡片</div>'
+            side = ""
         else:
             self.card = self.note.ephemeral_card(ordinal)
             side = self.card.answer() if self.back.isChecked() else self.card.question()

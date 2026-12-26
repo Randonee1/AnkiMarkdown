@@ -1,55 +1,74 @@
-.workspace-md-toggle, .workspace-source {
-    --md-accent: light-dark(#195eab, #8bc8ff);
-    --md-line: color-mix(in srgb, currentColor 19%, transparent);
-    --md-tint: color-mix(in srgb, var(--md-accent) 14%, transparent);
-    color-scheme: light;
-}
-.nightMode :is(.workspace-md-toggle, .workspace-source) { color-scheme: dark; }
-button.workspace-md-toggle, .workspace-source-bar button {
-    color: inherit;
+/* Reserve exactly the same space in every state. Anki's global button:hover
+   otherwise adds a 1px border and shifts the entire field, including its label. */
+.field-state button:is(.workspace-md-toggle, .workspace-md-restore),
+.field-state .workspace-source-bar button {
     appearance: none;
+    box-sizing: border-box;
+    flex: none;
+    align-self: center;
+    padding: 0 .25em;
     border: 0;
-    padding: 1px 5px;
-    border-radius: 4px;
+    box-shadow: none;
     background: transparent;
+    color: inherit;
     font: inherit;
-    font-size: .89em;
+    font-size: .86em;
+    line-height: 1.5;
+    white-space: nowrap;
     cursor: pointer;
+    opacity: .65;
+    transition: none;
 }
-button.workspace-md-toggle { font-weight: 600; color: inherit; margin-right: 4px; opacity: .74; }
-button.workspace-md-toggle:is(:hover,[aria-pressed=true]), .workspace-source-bar button:hover {
-    color: var(--md-accent);
-    background: var(--md-tint);
+.field-state button.workspace-md-toggle {
+    font-weight: 600;
+    opacity: .45;
+}
+.field-state button.workspace-md-toggle[aria-pressed="true"],
+.field-state button.workspace-md-toggle:is(:hover, :focus-visible),
+.field-state button.workspace-md-restore:is(:hover, :focus-visible),
+.field-state .workspace-source-bar button:is(:hover, :focus-visible) {
     opacity: 1;
 }
-.workspace-source {
-    border-bottom: 1px solid var(--md-line);
-    background-color: color-mix(in srgb, Canvas 38%, transparent);
+.field-state .workspace-md-toggle[aria-pressed="true"] + .plain-text-badge { opacity: .4; }
+.field-state .workspace-md-toggle[aria-pressed="true"] + .plain-text-badge:hover { opacity: .8; }
+.field-state .workspace-source-bar:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: end;
+    flex-wrap: wrap;
+    column-gap: .35em;
 }
-.workspace-source[hidden] { display: none; }
-.workspace-source-bar { display: flex; align-items: center; gap: 5px; padding: 5px 8px 2px; }
-.workspace-source-bar > span { font-size: .9em; color: var(--md-accent); font-weight: 600; margin-right: auto; }
+.field-state:has(.workspace-md-toggle) { align-items: center; flex-wrap: wrap; }
+.field-state .workspace-md-restore { color: var(--fg); }
+
+/* Reuse the HTML pane, including Anki's field outline, separator and theme. */
+.plain-text-input:has(> .workspace-source) { contain: inline-size; }
+.plain-text-input:has(> .workspace-source:not([hidden])) > .code-mirror,
+.workspace-source[hidden],
+.field-state .workspace-source-bar[hidden],
+.field-state .workspace-md-restore[hidden] { display: none; }
+.workspace-source {
+    background: var(--canvas-code);
+    color: var(--fg);
+}
 .workspace-source textarea {
     display: block;
-    width: 100%;
     box-sizing: border-box;
-    border: none;
-    padding: 5px 10px 10px;
+    width: 100%;
+    margin: 0;
+    border: 0;
+    padding: 8px;
     background: transparent;
     color: inherit;
-    font: 14px/1.55 ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    font: inherit;
+    font-family: Consolas, monospace;
     tab-size: 4;
     outline: none;
     resize: none;
     overflow-y: auto;
 }
-.workspace-source:focus-within { box-shadow: inset 3px 0 var(--md-accent); }
 .workspace-md-warning:not([hidden]) {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    margin: 4px 10px; font-size: .88em; line-height: 1.45;
-    color: light-dark(#7b510a, #dfc08a);
-}
-.workspace-md-warning button {
-    white-space: nowrap; font: inherit; cursor: pointer; color: inherit;
-    background: none; border: 1px solid var(--md-line); border-radius: 4px;
+    padding: 6px 8px 0;
+    font-size: .88em;
+    color: var(--fg-subtle);
 }

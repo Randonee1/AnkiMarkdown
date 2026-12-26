@@ -1,16 +1,16 @@
 # AnkiMarkdown
 
-在 Anki 桌面端的原生「添加」和「浏览」窗口里写 Markdown。每个字段都有自己的 `MD` 开关。可以同时看 Markdown、富文本和 HTML，继续用原有的格式工具和标签。
+在 Anki 桌面端的「添加」和「浏览」窗口里写 Markdown。上方保留原生富文本编辑器，下方共用一个源码区。点 `MD` 写 Markdown，点 `<>` 切换到原生 HTML，点已选中的按钮收起源码区。每个字段可以单独切换。
 
-[下载 v0.1.0 预览版](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.1.0) · [设计参考和验证范围](docs/research.md)
+[下载 v0.2.0 预览版](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.2.0) · [设计参考和验证范围](docs/research.md)
 
 ## 安装与试用
 
 在 Linux 的 Anki Desktop 26.11、默认 Qt 编辑器中验证。macOS 和 Windows 尚未实机验证。按住 Shift 打开的实验编辑器暂不支持。
 
-1. 下载 `AnkiMarkdown-0.1.0.ankiaddon`。在 Anki 中选择「工具 → 插件 → 从文件安装」，然后重启。
+1. 下载 `AnkiMarkdown-0.2.0.ankiaddon`。在 Anki 中选择「工具 → 插件 → 从文件安装」，然后重启。已有 v0.1.0 的用户可直接升级，沿用现有笔记类型和卡片。
 2. 首次使用时，点击「工具 → AnkiMarkdown · 创建笔记类型」。该操作只创建新类型。安装和启动不会自动迁移笔记或更改同步设置。
-3. 在「添加」里选择 `AnkiMarkdown`。点 `Content` 右上角的 `MD` 输入 Markdown。直接在下方富文本区打星号仍按普通文本处理。点 `<>` 查看或修改 HTML。
+3. 在「添加」里选择 `AnkiMarkdown`，点 `Content` 右上角的 `MD`，在下方写 Markdown。上方实时显示渲染结果，也能直接编辑。直接在富文本区打星号仍按普通文本处理。空字段保持空白，输入内容后可在字段名右侧使用 Markdown 操作。
 4. 普通问答直接在 `Content` 写问题，把答案写在 `Extra`。需要挖空时选中正文中的答案，点击「挖空」。多个相同编号一起揭示，不同编号分别出卡。
 
 使用已有的 `Anki` 开发笔记类型时，如果字段顺序和类型匹配，也可以直接使用插件。`Anki-Basic`、`Anki-Cloze`、`Function` 和内置笔记类型均保持原有编辑方式。安装包没有批量迁移工具。
@@ -36,6 +36,7 @@ std::vector<int> values{1, 2, 3};
 | 操作 | 在 Markdown 区的用法 |
 | --- | --- |
 | 开关当前字段的 Markdown | 点 `MD` 或按 `Ctrl+Alt+M` |
+| 从 Markdown 切到 HTML | 点 `<>` 或按 `Ctrl+Shift+X` |
 | 格式 | `Ctrl+B` 加粗，`Ctrl+I` 斜体 |
 | 代码 | 选中单行点「代码」插入行内代码。多行或空选区插入代码块 |
 | 新挖空 / 复用编号 | `Ctrl+Shift+C` / `Ctrl+Alt+Shift+C` |
@@ -61,6 +62,7 @@ macOS 的快捷键按 Command 和 Option 映射。可在「工具 → 插件 →
 uv sync --locked
 uv run --locked python -m unittest discover -s tests -v
 uv run --locked python tests/installed_smoke.py
+ANKIMARKDOWN_TEST_THEME=LIGHT uv run --locked python tests/installed_smoke.py
 uv run --locked python build.py
 ```
 

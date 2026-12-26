@@ -172,6 +172,9 @@ def will_load(js, note, editor, *, settings=None):
     config = {
         "token": session.token,
         "names": list(VISIBLE),
+        "plain": [
+            bool(field.get("plainText")) for field in note.note_type()["flds"][: len(VISIBLE)]
+        ],
         "sources": [session.draft.sources[name] for name in VISIBLE],
         "originals": [session.rich_original(name) for name in VISIBLE],
         "example": getattr(editor, "markdown_example", False),

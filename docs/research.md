@@ -12,6 +12,6 @@
 ## 测试边界
 
 - 单元测试直接使用临时 Anki 收藏库，检查提示、共享编号、代码、公式、源码校验、原始 HTML 恢复、卡片 ID 和可重复打包。
-- 安装测试使用 Anki 原生安装器，重启后禁止导入环境中同名 Markdown 和 Pygments 库，检查本地依赖是否齐全。随后创建笔记类型并测试输入和渲染。
+- 安装测试使用 Anki 原生安装器，重启后禁止导入环境中同名 Markdown 和 Pygments 库，检查本地依赖是否齐全。随后在真实的 Qt 编辑器里测试空字段、Markdown 和 HTML 原位切换、焦点、快捷键、粘贴及保存。通过 Qt 发送鼠标移动事件，确认按钮进入悬停状态，对比按钮、编辑区和相邻字段的坐标和尺寸。
 - 插件使用 [Anki 编辑器和 WebView 钩子](https://docs.ankiweb.net/addons/hooks-and-filters) 和[插件配置](https://docs.ankiweb.net/addons/addon-config)。字段组件依赖 Anki 26.11 的默认编辑器结构。升级 Anki 后应复测插件。
 - 移动端复习、macOS、Windows 和第三方插件共存情况未实机验证。

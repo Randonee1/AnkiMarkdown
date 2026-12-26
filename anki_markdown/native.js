@@ -37,45 +37,61 @@ function createMarkdown(css) {
     function addSource(session, index, field, container) {
         const name = session.names[index];
         const store = field.editingArea.content;
+        const html = container.querySelector(".plain-text-input");
+        const htmlBadge = container.querySelector(".plain-text-badge");
+        const richInput = container.querySelector(".rich-text-input");
+        const header = container.querySelector(".field-state");
+        // For fields configured as plain text, Anki's badge toggles the
+        // *rich* input. The HTML input itself is always available there.
+        const htmlFirst = session.plain[index];
         const panel = document.createElement("div");
         panel.className = "workspace-source";
+        panel.id = "anki-md-source-" + index;
         panel.hidden = true;
-        const bar = document.createElement("div");
+        const bar = document.createElement("span");
         bar.className = "workspace-source-bar";
-        const label = document.createElement("span");
-        label.textContent = "Markdown";
-        label.title = "下方是可编辑的原生富文本，<> 可查看 HTML。修改源码会重新生成该字段的格式。";
-        bar.append(label);
+        bar.setAttribute("role", "group");
+        bar.setAttribute("aria-label", name + " Markdown 操作");
         const area = document.createElement("textarea");
-        area.rows = 2;
+        area.rows = 1;
         area.spellcheck = false;
         area.autocomplete = "off";
         area.setAttribute("aria-label", name + " Markdown");
-        area.placeholder = index === 0 ? "# 标题（可选）\n\n正文或 {{c1::挖空}}" : "输入 Markdown";
         area.value = session.sources[index];
         let original = session.originals[index];
         const warning = document.createElement("div");
         warning.className = "workspace-md-warning";
-        const notice = document.createElement("span");
+        warning.setAttribute("role", "status");
         const restore = button("还原 HTML", "恢复本次 Markdown 编辑前的内容和样式", () => {
             if (original !== null) replace(0, area.value.length, original);
         });
-        warning.append(notice, restore);
-        function updateWarning() {
-            warning.hidden = original === null;
-            restore.hidden = area.value === original;
-            notice.textContent = restore.hidden
+        const error = document.createElement("div");
+        error.className = "workspace-md-warning";
+        error.setAttribute("role", "alert");
+        error.hidden = true;
+        function updateControls() {
+            const empty = !area.value.trim();
+            bar.hidden = panel.hidden || empty;
+            restore.hidden = panel.hidden || original === null || area.value === original;
+            warning.hidden = original === null || empty;
+            warning.textContent = warning.hidden ? "" : restore.hidden
                 ? "此字段含自定义 HTML，编辑 Markdown 可能改变样式。"
                 : "已重新渲染。切换笔记前可还原原始格式。";
+            error.hidden = true;
         }
-        updateWarning();
-        panel.append(bar, warning, area);
+        updateControls();
+        panel.append(warning, error, area);
         const shortcut = session.shortcut ? " (Ctrl/⌘ + Alt/Option + M)" : "";
-        const toggle = button("MD", "编辑 Markdown 源码" + shortcut, () => open(panel.hidden, true));
+        const toggle = button("MD", "打开/关闭 Markdown 编辑器" + shortcut, toggleMarkdown);
         toggle.className = "workspace-md-toggle";
         toggle.setAttribute("aria-pressed", "false");
-        container.querySelector(".field-state").prepend(toggle);
-        container.querySelector(".editor-field").prepend(panel);
+        toggle.setAttribute("aria-controls", panel.id);
+        restore.className = "workspace-md-restore";
+        header.prepend(restore, bar);
+        htmlBadge.before(toggle);
+        // One native collapsible, two mutually exclusive source views. Keep
+        // Markdown out of CodeMirror, whose content is bound to Anki's HTML.
+        html.append(panel);
         // Limit preview styling to Anki's shadow root. It never enters the field HTML.
         const rich = container.querySelector(".rich-text-editable")?.shadowRoot;
         const previewCSS = document.createElement("style");
@@ -83,14 +99,14 @@ function createMarkdown(css) {
           anki-editable > .title:first-child { font-weight: bold; margin-bottom: .4em; }
           anki-editable pre.md-code {
             white-space: pre-wrap; tab-size: 4; padding: .55em .7em; font-size: .88em;
-            border-radius: 5px; background: #64748b14; color-scheme: light;
+            border-radius: var(--border-radius); background: var(--canvas-code); color-scheme: light;
           }
-          anki-editable.nightMode pre.md-code {color-scheme: dark; background: #0002;}
+          anki-editable.nightMode pre.md-code {color-scheme: dark;}
           .md-code :is(.k,.kt,.kc,.kn,.kd) {color: light-dark(#7144bb,#c6a5ff);}
           .md-code :is(.s,.s1,.s2,.mi,.mf) {color: light-dark(#107052,#89d7b9);}
-          .md-code :is(.c,.c1,.cm) {color: light-dark(#52647a,#a5b3c5);font-style:italic;}
+          .md-code :is(.c,.c1,.cm) {color: var(--fg-subtle);font-style:italic;}
           anki-editable table:has(thead) {border-collapse: collapse;}
-          anki-editable table:has(thead) :is(th,td) {border: 1px solid #80808066; padding: .2em .55em;}
+          anki-editable table:has(thead) :is(th,td) {border: 1px solid var(--border); padding: .2em .55em;}
           anki-editable p { margin: 0 0 .45em; }
           anki-editable p:last-child { margin-bottom: 0; }`;
         rich?.append(previewCSS);
@@ -101,27 +117,62 @@ function createMarkdown(css) {
         const send = (action, ...args) => session.send([action, index, ...args]);
 
         function fit() {
-            if (panel.hidden) return;
+            if (panel.hidden || !area.clientWidth) return;
             const top = area.scrollTop;
             area.style.height = "auto";
-            area.style.height = Math.min(340, Math.max(74, area.scrollHeight + 3)) + "px";
+            area.style.height = Math.min(340, area.scrollHeight) + "px";
             area.scrollTop = top;
         }
 
-        function open(show, focus) {
+        function showMarkdown(show) {
             panel.hidden = !show;
             toggle.setAttribute("aria-pressed", String(show));
+            updateControls();
             if (show) {
                 visible.add(index);
-                const fold = container.querySelector('.collapse-label[aria-expanded="false"]');
-                fold?.click();
-                fit();
-                if (focus) area.focus();
             } else {
                 visible.delete(index);
                 if (document.activeElement === area) area.blur();
             }
         }
+
+        function openMarkdown(focus) {
+            container.querySelector('.collapse-label[aria-expanded="false"]')?.click();
+            // Use the native toggle to keep field state, folding and keyboard
+            // navigation in sync. Its own focus callback runs asynchronously.
+            if (htmlFirst ? richInput.hidden : html.hidden) htmlBadge.click();
+            showMarkdown(true);
+            fit();
+            requestAnimationFrame(() => {
+                if (session !== active || panel.hidden) return;
+                fit();
+                if (focus) area.focus();
+            });
+        }
+
+        function toggleMarkdown() {
+            if (panel.hidden) return openMarkdown(true);
+            showMarkdown(false);
+            if (!htmlFirst && !html.hidden) htmlBadge.click();
+            else field.editingArea.refocus();
+        }
+
+        function switchToHtml(event) {
+            if (panel.hidden) return;
+            // Anki would close the already open source pane. Swap its editor
+            // instead, then recompute the native line layout at visible width.
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            showMarkdown(false);
+            const cm = html.querySelector(".CodeMirror")?.CodeMirror;
+            cm?.refresh();
+            cm?.focus();
+        }
+        htmlBadge.addEventListener("click", switchToHtml, true);
+        const visibility = new MutationObserver(() => {
+            if (html.hidden && !panel.hidden) showMarkdown(false);
+        });
+        visibility.observe(html, {attributes: true, attributeFilter: ["hidden"]});
 
         function flush() {
             clearTimeout(timer);
@@ -132,7 +183,7 @@ function createMarkdown(css) {
             if (event?.isComposing) return;
             if (area.value === lastSource) return;
             lastSource = area.value;
-            updateWarning();
+            updateControls();
             fit();
             const seq = ++revision;
             pending = true;
@@ -171,7 +222,7 @@ function createMarkdown(css) {
                 lastSource = area.value = value;
                 fit();
             }
-            updateWarning();
+            updateControls();
         }
 
         function replace(from, to, text, offset = 0) {
@@ -249,7 +300,10 @@ function createMarkdown(css) {
                 session.send(["image", index, reader.result.split(",")[1]], fileName => {
                     if (seq !== revision || document.activeElement !== area) return;
                     if (fileName) replace(start, end, "![](<" + fileName + ">)");
-                    else label.textContent = "无法粘贴图片，请使用富文本区";
+                    else {
+                        error.textContent = "无法粘贴图片，请使用富文本区";
+                        error.hidden = false;
+                    }
                 });
             };
             reader.readAsDataURL(file);
@@ -278,7 +332,7 @@ function createMarkdown(css) {
             } else if (e.key === "Escape") {
                 e.preventDefault();
                 e.stopPropagation();
-                open(false, false);
+                toggleMarkdown();
                 toggle.focus();
             } else if (e.ctrlKey || e.metaKey) {
                 if (index === 0 && e.shiftKey && key === "c") cloze(e.altKey);
@@ -291,26 +345,30 @@ function createMarkdown(css) {
         });
 
         function toggleKey(e) {
-            if (!session.shortcut || e.isComposing || e.repeat || !e.altKey ||
-                !(e.ctrlKey || e.metaKey) || e.shiftKey || e.code !== "KeyM") return;
+            if (e.isComposing || e.repeat || !(e.ctrlKey || e.metaKey)) return;
+            if (e.shiftKey && !e.altKey && e.code === "KeyX") return switchToHtml(e);
+            if (!session.shortcut || !e.altKey || e.shiftKey || e.code !== "KeyM") return;
             e.preventDefault();
             e.stopPropagation();
-            open(panel.hidden, true);
-            if (panel.hidden) field.editingArea.refocus();
+            toggleMarkdown();
         }
         container.addEventListener("keydown", toggleKey, true);
 
         const observer = new ResizeObserver(fit);
         observer.observe(panel);
         if (visible.has(index) || (session.example && index === 0))
-            open(true, session.example && index === 0);
+            openMarkdown(session.example && index === 0);
         return {
             current: () => read(store),
             setSource,
             remove() {
                 clearTimeout(timer);
                 container.removeEventListener("keydown", toggleKey, true);
+                htmlBadge.removeEventListener("click", switchToHtml, true);
+                visibility.disconnect();
                 observer.disconnect();
+                restore.remove();
+                bar.remove();
                 toggle.remove();
                 panel.remove();
                 previewCSS.remove();
