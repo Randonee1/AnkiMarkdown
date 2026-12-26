@@ -1,4 +1,4 @@
-// Runs on either side before the shared _card.js formatter.
+// Handle ordinary cards and local note references on both faces.
 (function () {
   const sheet = document.querySelector('.md-sheet');
   if (!sheet) return;
@@ -34,10 +34,4 @@
       pycmd('md-ref:' + a.hash.slice(1));
     }
   });
-  if (window.renderCard) window.renderCard();
-  else {
-    const script = document.createElement('script');
-    script.src = '_card.js';
-    document.head.append(script);
-  }
 })();

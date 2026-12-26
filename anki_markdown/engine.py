@@ -19,6 +19,7 @@ from pygments.lexers import get_lexer_by_name
 from pygments.util import ClassNotFound
 
 MODEL = "Anki"
+ADDON_MODEL = "AnkiMarkdown"
 VISIBLE = ("Content", "Extra", "Memory Aid", "Reference")
 FIELDS = (*VISIBLE, "Title", "Markdown")
 BASIC = '<span class="anki-basic" hidden>{{c1::}}</span>'
@@ -29,7 +30,26 @@ MATH = re.compile(
 )
 CARD_LINK = re.compile(r"\[([^\[\]\n]*)\]\(([cn]id[a-z]\d{13})\)")
 FORMATTER = HtmlFormatter(nowrap=True)
-MATH_OR_CODE = re.compile(r"(?P<tick>`+).*?(?P=tick)|" + MATH.pattern, re.DOTALL)
+CODE = re.compile(r"(?P<tick>`+|~{3,}).*?(?P=tick)", re.DOTALL)
+MATH_OR_CODE = re.compile(CODE.pattern + "|" + MATH.pattern, re.DOTALL)
+LANGUAGE = re.compile(r"[\w.+#-]{1,48}")
+
+
+def _guard_code(markup: str) -> str:
+    """Keep literal C++ scope operators and adjacent braces out of Anki's parser.
+
+    A span survives an editable HTML round trip. Numeric entities don't.
+    Explicit clozes written inside a code block retain native hint syntax.
+    """
+
+    def guard(match):
+        code = match[1]
+        if CLOZE.search(code):
+            return match[0]
+        code = code.replace("::", ":<span>:</span>").replace("}}", "}<span>}</span>")
+        return "<code>" + code + "</code>"
+
+    return re.sub(r"<code>(.*?)</code>", guard, markup, flags=re.DOTALL)
 
 
 def _special(state, silent):
@@ -66,7 +86,12 @@ def _highlight(src, lang, attrs):
             code = highlight(src, get_lexer_by_name(lang, stripnl=False), FORMATTER)
         except ClassNotFound:
             pass
-    return '<pre class="highlight md-code"><code>' + code.rstrip("\n") + "</code></pre>"
+    language = f' data-language="{lang}"' if LANGUAGE.fullmatch(lang) else ""
+    return (
+        f'<pre class="highlight md-code"{language}><code>'
+        + code.removesuffix("\n")
+        + "</code></pre>"
+    )
 
 
 MARKDOWN = MarkdownIt("commonmark", {"html": False, "breaks": True, "highlight": _highlight})
@@ -86,7 +111,10 @@ def render(source: str) -> str:
             return match[0]
         return match[0].replace("\n", "\ue100").replace("|", "\ue101")
 
-    body = MARKDOWN.render(MATH_OR_CODE.sub(protect, source)).strip()
+    body = _guard_code(MARKDOWN.render(MATH_OR_CODE.sub(protect, source)).strip())
+    # A deletion around a fenced block must not put the closing </p> inside
+    # the answer. Keep both sides valid even after Anki replaces the deletion.
+    body = re.sub(r"^<p>(\{\{c[\d,]+::|\}\})</p>$", r"\1", body, flags=re.MULTILINE)
     body = body.replace("\ue100", "\n").replace("\ue101", "|")
 
     # Anki stores local media names unquoted and URL-escapes them at display time.
@@ -109,6 +137,21 @@ def combine(title: str, body: str, ordinary: bool) -> str:
 
 def without_clozes(text: str) -> str:
     """Unwrap complete deletions from the inside out, discarding optional hints."""
+    # Anki's :: hint separator can also be part of a code example.
+    code = []
+    marker = "\ue102"
+    while marker in text:
+        marker += "\ue102"
+
+    def stash(match):
+        code.append(_unwrap(match[0]))
+        return f"{marker}{len(code) - 1}\ue103"
+
+    plain = _unwrap(CODE.sub(stash, text))
+    return re.sub(marker + r"(\d+)\ue103", lambda m: code[int(m[1])], plain)
+
+
+def _unwrap(text: str) -> str:
     stack = []
     chunks = []
     cursor = 0
@@ -135,7 +178,7 @@ def set_content(note, source: str) -> None:
     first, _, body = source.lstrip("\n").partition("\n")
     heading = re.fullmatch(r"#\s+(.+)", first)
     if heading:
-        title = MARKDOWN.renderInline(heading[1].strip())
+        title = _guard_code(MARKDOWN.renderInline(heading[1].strip()))
     else:
         title, body = "", source
     # Ask Anki about actual ordinals, including shared and nested deletions.
@@ -162,6 +205,19 @@ def numbers(note) -> list[int]:
 
 
 class _LegacyConverter(MarkdownConverter):
+    def convert_pre(self, el, text, parent_tags):
+        # Code can contain its own triple ticks or leading spaces. Do not let
+        # inline formatting or syntax-highlighter spans modify the code.
+        code = el.get_text().removesuffix("\n")
+        lang = el.get("data-language", "")
+        if not lang and el.code:
+            lang = next((x[9:] for x in el.code.get("class", []) if x.startswith("language-")), "")
+        if not LANGUAGE.fullmatch(lang):
+            lang = ""
+        count = max((len(m[0]) for m in re.finditer(r"`+", code)), default=0)
+        fence = "`" * max(3, count + 1)
+        return f"\n\n{fence}{lang}\n{code}\n{fence}\n\n"
+
     def convert_table(self, el, text, parent_tags):
         # Syntax Highlighting for Code may put multiple blocks in one table cell.
         if len(el.find_all("td")) == 1 and el.find("pre"):

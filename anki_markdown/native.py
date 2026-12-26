@@ -2,21 +2,40 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import itertools
 import json
+import re
+from functools import partial
 from pathlib import Path
 
 import aqt
 from aqt import gui_hooks
 
-from .engine import BASIC, FIELDS, MODEL, VISIBLE, Draft, without_clozes
+from .engine import ADDON_MODEL, BASIC, FIELDS, MODEL, VISIBLE, Draft, without_clozes
 from .examples import EXAMPLES
 
 HERE = Path(__file__).parent
 SCRIPT = (HERE / "native.js").read_text()
 STYLE = (HERE / "native.css").read_text()
 SEQUENCE = itertools.count(1)
-PREFIX = "workspace-md:"
+PREFIX = "ankimarkdown:"
+DEFAULTS = json.loads((HERE / "config.json").read_text())
+
+
+def paste_image(col, encoded):
+    """Use only bytes supplied by a paste event, never a file path or URL."""
+    if not isinstance(encoded, str) or len(encoded) > 24 * 1024 * 1024:
+        return None
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except ValueError:
+        return None
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return None
+    name = "paste-" + hashlib.sha256(data).hexdigest()[:24] + ".png"
+    return col.media.write_data(name, data)
 
 
 class Session:
@@ -36,6 +55,17 @@ class Session:
         if key == "Content":
             value = value.removesuffix(BASIC)
         return self.editor.mw.col.media.escape_media_filenames(value)
+
+    def rich_original(self, key):
+        """Only offer restoration when Markdown has to be inferred from styled HTML."""
+        if key in self.draft.initial_saved:
+            return None
+        html = self.draft.original[key].removesuffix(BASIC)
+        if re.search(
+            r"<(?:table|pre|font|audio|video|iframe)\b| style=|<span\b", html, re.IGNORECASE
+        ):
+            return self.draft.initial[key]
+        return None
 
     def flush(self):
         if self.dirty:
@@ -88,9 +118,12 @@ class Session:
             self.display[index] = args[0]
         if action == "read":
             self.native_edit(index, args[0])
-            return self.draft.sources[VISIBLE[index]]
+            key = VISIBLE[index]
+            return [self.draft.sources[key], self.rich_original(key)]
         if action == "uncloze":
             return without_clozes(args[0])
+        if action == "image":
+            return paste_image(self.editor.mw.col, args[0])
 
     def on_save(self, message):
         event, ordinal, nid, html = message.split(":", 3)
@@ -104,7 +137,14 @@ class Session:
         ):
             return
         if self.native_edit(index, html):
-            args = [self.token, index, self.revisions[index], self.draft.sources[VISIBLE[index]]]
+            key = VISIBLE[index]
+            args = [
+                self.token,
+                index,
+                self.revisions[index],
+                self.draft.sources[key],
+                self.rich_original(key),
+            ]
             self.editor.web.eval(f"window.ankiMD?.nativeEdit(...{json.dumps(args)})")
         if event == "key" and not self.dirty:
             return
@@ -115,20 +155,29 @@ class Session:
         self.editor.onBridgeCmd(f"{event}:{index}:{nid}:{value}")
 
 
-def will_load(js, note, editor):
+def will_load(js, note, editor, *, settings=None):
     cleanup = "window.ankiMD?.dispose();"
     previous = getattr(editor, "markdown_session", None)
     editor.markdown_session = None
-    if tuple(note.keys()) != FIELDS or note.note_type()["name"] != MODEL:
+    if (
+        tuple(note.keys()) != FIELDS
+        or note.note_type()["name"] not in (MODEL, ADDON_MODEL)
+        or note.note_type()["type"] != 1
+    ):
         return cleanup + js if previous else js
     if "setFields(" not in js:
         return cleanup + js
     session = editor.markdown_session = Session(editor, note)
+    options = DEFAULTS | ((settings() or {}) if settings else {})
     config = {
         "token": session.token,
         "names": list(VISIBLE),
         "sources": [session.draft.sources[name] for name in VISIBLE],
+        "originals": [session.rich_original(name) for name in VISIBLE],
         "example": getattr(editor, "markdown_example", False),
+        "open": options["open_markdown"] if isinstance(options["open_markdown"], list) else [],
+        "lists": bool(options["continue_lists"]),
+        "shortcut": bool(options["toggle_shortcut"]),
     }
     editor.markdown_example = False
     # Provide just the visible fields to Anki. In particular, its native cloze
@@ -136,7 +185,11 @@ def will_load(js, note, editor):
     init = f"""
         {cleanup}
         if (!window.ankiMD) window.ankiMD = ({SCRIPT})({json.dumps(STYLE)});
-        const workspaceFields = () => setFields({json.dumps(VISIBLE)}, {json.dumps(session.display)});
+        const workspaceFields = (names, values) => {{
+            const fields = values.slice(0, {len(VISIBLE)});
+            if (fields[0].endsWith({json.dumps(BASIC)})) fields[0] = fields[0].slice(0, -{len(BASIC)});
+            setFields(names.slice(0, fields.length), fields);
+        }};
     """
     return (
         init
@@ -146,6 +199,10 @@ def will_load(js, note, editor):
 
 
 def bridge(handled, msg, context):
+    if not handled[0] and (match := re.fullmatch(r"md-ref:([cn]id)[a-z](\d{13})", msg)):
+        query = f"{match[1]}:{match[2]}"
+        aqt.dialogs.open("Browser", aqt.mw, search=(query,))
+        return True, None
     session = getattr(context, "markdown_session", None)
     if handled[0] or not session:
         return handled
@@ -175,6 +232,6 @@ def open_examples():
     add.activateWindow()
 
 
-def install():
-    gui_hooks.editor_will_load_note.append(will_load)
+def install(settings=None):
+    gui_hooks.editor_will_load_note.append(partial(will_load, settings=settings))
     gui_hooks.webview_did_receive_js_message.append(bridge)

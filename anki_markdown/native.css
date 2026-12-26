@@ -44,3 +44,12 @@ button.workspace-md-toggle:is(:hover,[aria-pressed=true]), .workspace-source-bar
     overflow-y: auto;
 }
 .workspace-source:focus-within { box-shadow: inset 3px 0 var(--md-accent); }
+.workspace-md-warning:not([hidden]) {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 4px 10px; font-size: .88em; line-height: 1.45;
+    color: light-dark(#7b510a, #dfc08a);
+}
+.workspace-md-warning button {
+    white-space: nowrap; font: inherit; cursor: pointer; color: inherit;
+    background: none; border: 1px solid var(--md-line); border-radius: 4px;
+}

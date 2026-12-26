@@ -1,1 +1,1 @@
-"""Workspace-only Markdown note editor. The preview launcher registers the Qt hooks."""
+"""AnkiMarkdown development imports. The packaged add-on starts in addon.py."""

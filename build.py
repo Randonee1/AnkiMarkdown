@@ -1,0 +1,96 @@
+"""Build the installable add-on from allowlisted sources and locked pure-Python libraries."""
+
+from __future__ import annotations
+
+import json
+import re
+import tomllib
+from importlib.metadata import distribution
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+ROOT = Path(__file__).resolve().parent
+SRC = ROOT / "anki_markdown"
+MANIFEST = json.loads((SRC / "manifest.json").read_text())
+VERSION = MANIFEST["human_version"]
+OUT = ROOT / "dist" / f"AnkiMarkdown-{VERSION}.ankiaddon"
+FILES = (
+    "manifest.json",
+    "config.json",
+    "config.md",
+    "engine.py",
+    "templates.py",
+    "native.py",
+    "native.js",
+    "native.css",
+    "card.css",
+    "card.js",
+    "base.css",
+    "examples.py",
+)
+# Anki 26.11 already imports bs4. Keep other libraries under our own package,
+# including the names used by Pygments' lazy lexer/style registries.
+VENDOR = {
+    "markdown-it-py": "markdown_it",
+    "markdownify": "markdownify",
+    "mdurl": "mdurl",
+    "pygments": "pygments",
+}
+PREFIX = MANIFEST["package"] + ".vendor."
+FROM = re.compile(r"(?m)^([ \t]*from )(" + "|".join(VENDOR.values()) + r")(?=\.| import )")
+
+
+def isolated(data: bytes) -> bytes:
+    source = FROM.sub(r"\1" + PREFIX + r"\2", data.decode())
+    source = re.sub(r"(?m)^import mdurl$", "from " + PREFIX[:-1] + " import mdurl", source)
+    source = re.sub(r"(?m)^import pygments\.", "import " + PREFIX + "pygments.", source)
+    source = re.sub(
+        r"""(['"])pygments\.(?=lexers\.|styles\.|formatters\.|filters\.)""",
+        r"\1" + PREFIX + "pygments.",
+        source,
+    )
+    return source.encode()
+
+
+def dependencies():
+    locked = tomllib.loads((ROOT / "uv.lock").read_text())
+    pins = {p["name"]: p["version"] for p in locked["package"]}
+    if pins["ankimarkdown"] != VERSION:
+        raise ValueError("Update the lockfile or package version")
+    yield "vendor/__init__.py", b""
+    for name, module in VENDOR.items():
+        dist = distribution(name)
+        if dist.version != pins[name]:
+            raise ValueError(f"Run uv sync --locked before building ({name})")
+        notices = 0
+        for f in dist.files or ():
+            if f.name.startswith("LICENSE") and ".dist-info" in f.parts[0]:
+                notices += 1
+                yield f"licenses/{name}-{dist.version}/{f.name}", f.read_binary()
+            elif f.parts[0] == module and f.suffix == ".py":
+                if str(f) in ("pygments/__main__.py", "pygments/sphinxext.py"):
+                    continue
+                yield f"vendor/{f}", isolated(f.read_binary())
+        if not notices:
+            raise ValueError(f"Missing license for {name}")
+
+
+def build(output: Path = OUT) -> Path:
+    files = {name: (SRC / name).read_bytes() for name in FILES}
+    files["__init__.py"] = (SRC / "addon.py").read_bytes()
+    files["engine.py"] = isolated(files["engine.py"])
+    files.update(dependencies())
+    output.parent.mkdir(exist_ok=True, parents=True)
+    with ZipFile(output, "w") as archive:
+        for name, data in sorted(files.items()):
+            if name.endswith(".py"):
+                compile(data, name, "exec")
+            item = ZipInfo(name)
+            item.compress_type = ZIP_DEFLATED
+            item.external_attr = 0o100644 << 16
+            archive.writestr(item, data)
+    return output
+
+
+if __name__ == "__main__":
+    print(build())

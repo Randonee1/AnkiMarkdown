@@ -1,0 +1,21 @@
+[project]
+name = "ankimarkdown"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "anki==26.11",
+    "beautifulsoup4==4.15.0",
+    "markdown-it-py==4.4.0",
+    "mdurl==0.1.2",
+    "markdownify==1.2.4",
+    "pygments==2.21.1",
+]
+
+[dependency-groups]
+dev = ["aqt[qt]==26.11"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100

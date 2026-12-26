@@ -370,6 +370,7 @@ def install(demo=False, *, split=False):
         gui_hooks.editor_will_load_note.append(will_load)
         gui_hooks.editor_did_load_note.append(did_load)
         gui_hooks.add_cards_did_init.append(size_add)
+        gui_hooks.webview_did_receive_js_message.append(bridge)
         examples = open_examples
     else:
         from . import native
@@ -380,7 +381,6 @@ def install(demo=False, *, split=False):
     def toolbar(links, bar):
         links.insert(2, bar.create_link("md-examples", "试写", examples, tip="打开 Markdown 示例"))
 
-    gui_hooks.webview_did_receive_js_message.append(bridge)
     gui_hooks.top_toolbar_did_init_links.append(toolbar)
 
     def ready():

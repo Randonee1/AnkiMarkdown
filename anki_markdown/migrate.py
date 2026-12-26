@@ -2,43 +2,14 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from .engine import BASIC, FIELDS, MODEL, combine
+from .templates import set_faces
 
-HERE = Path(__file__).resolve().parent
 OLD = ["Title", "Text", "Extra", "Memory Aid", "Reference"]
-CSS_MARKER = "\n/* Anki Markdown */\n"
 
 
 def templates(col, model):
-    """Install both faces without overwriting the original card styling."""
-    content = (
-        '{{#Tags}}<div class="tags">{{clickable::Tags}}</div>{{/Tags}}'
-        '<div class="text">{{cloze:Content}}</div>'
-    )
-    extra = "".join(
-        "{{#" + key + "}}" + f'<div class="row {kind}"><div class="label">{label}</div>'
-        '<div class="val">{{' + key + "}}</div></div>{{/" + key + "}}"
-        for key, kind, label in [
-            ("Extra", "extra", "补充"),
-            ("Memory Aid", "aid", "记忆"),
-            ("Reference", "ref", "相关"),
-        ]
-    )
-    script = "<!-- \\(\\) --><script>\n" + (HERE / "card.js").read_text() + "</script>"
-    template = model["tmpls"][0]
-    template["name"] = MODEL
-    template["qfmt"] = '<div class="sheet md-sheet">' + content + "</div>" + script
-    template["afmt"] = (
-        '<div class="sheet md-sheet" data-side="back">'
-        + content
-        + '<div class="more">'
-        + extra
-        + "</div></div>"
-        + script
-    )
-    model["css"] = model["css"].split(CSS_MARKER)[0] + CSS_MARKER + (HERE / "card.css").read_text()
+    set_faces(model, legacy=True)
     col.models.update_dict(model)
 
 

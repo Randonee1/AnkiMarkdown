@@ -5,6 +5,7 @@ function createMarkdown(css) {
     document.head.append(style);
     let active = null;
     const visible = new Set();
+    let defaults;
     // Anki invokes saveNow before selecting another row, adding or closing.
     // Flush source-only changes even if the native HTML store did not change.
     const saveNow = window.saveNow;
@@ -52,8 +53,25 @@ function createMarkdown(css) {
         area.setAttribute("aria-label", name + " Markdown");
         area.placeholder = index === 0 ? "# 标题（可选）\n\n正文或 {{c1::挖空}}" : "输入 Markdown";
         area.value = session.sources[index];
-        panel.append(bar, area);
-        const toggle = button("MD", "编辑 Markdown 源码", () => open(panel.hidden, true));
+        let original = session.originals[index];
+        const warning = document.createElement("div");
+        warning.className = "workspace-md-warning";
+        const notice = document.createElement("span");
+        const restore = button("还原 HTML", "恢复本次 Markdown 编辑前的内容和样式", () => {
+            if (original !== null) replace(0, area.value.length, original);
+        });
+        warning.append(notice, restore);
+        function updateWarning() {
+            warning.hidden = original === null;
+            restore.hidden = area.value === original;
+            notice.textContent = restore.hidden
+                ? "此字段含自定义 HTML，编辑 Markdown 可能改变样式。"
+                : "已重新渲染。切换笔记前可还原原始格式。";
+        }
+        updateWarning();
+        panel.append(bar, warning, area);
+        const shortcut = session.shortcut ? " (Ctrl/⌘ + Alt/Option + M)" : "";
+        const toggle = button("MD", "编辑 Markdown 源码" + shortcut, () => open(panel.hidden, true));
         toggle.className = "workspace-md-toggle";
         toggle.setAttribute("aria-pressed", "false");
         container.querySelector(".field-state").prepend(toggle);
@@ -63,7 +81,16 @@ function createMarkdown(css) {
         const previewCSS = document.createElement("style");
         previewCSS.textContent = `
           anki-editable > .title:first-child { font-weight: bold; margin-bottom: .4em; }
-          anki-editable pre.md-code { white-space: pre-wrap; tab-size: 4; }
+          anki-editable pre.md-code {
+            white-space: pre-wrap; tab-size: 4; padding: .55em .7em; font-size: .88em;
+            border-radius: 5px; background: #64748b14; color-scheme: light;
+          }
+          anki-editable.nightMode pre.md-code {color-scheme: dark; background: #0002;}
+          .md-code :is(.k,.kt,.kc,.kn,.kd) {color: light-dark(#7144bb,#c6a5ff);}
+          .md-code :is(.s,.s1,.s2,.mi,.mf) {color: light-dark(#107052,#89d7b9);}
+          .md-code :is(.c,.c1,.cm) {color: light-dark(#52647a,#a5b3c5);font-style:italic;}
+          anki-editable table:has(thead) {border-collapse: collapse;}
+          anki-editable table:has(thead) :is(th,td) {border: 1px solid #80808066; padding: .2em .55em;}
           anki-editable p { margin: 0 0 .45em; }
           anki-editable p:last-child { margin-bottom: 0; }`;
         rich?.append(previewCSS);
@@ -101,9 +128,11 @@ function createMarkdown(css) {
             session.send(["flush"]);
         }
 
-        function update() {
+        function update(event) {
+            if (event?.isComposing) return;
             if (area.value === lastSource) return;
             lastSource = area.value;
+            updateWarning();
             fit();
             const seq = ++revision;
             pending = true;
@@ -125,17 +154,25 @@ function createMarkdown(css) {
         }
 
         area.addEventListener("input", update);
+        area.addEventListener("compositionend", update);
         area.addEventListener("blur", flush);
         area.addEventListener("focus", () => {
             if (pending) return;
             const seq = revision;
-            session.send(["read", index, read(store)], source => {
-                if (seq === revision && source != null && area.value !== source) {
-                    lastSource = area.value = source;
-                    fit();
-                }
+            session.send(["read", index, read(store)], result => {
+                if (result) setSource(seq, ...result);
             });
         });
+
+        function setSource(seq, value, baseline) {
+            if (seq !== revision) return;
+            original = baseline;
+            if (value !== area.value) {
+                lastSource = area.value = value;
+                fit();
+            }
+            updateWarning();
+        }
 
         function replace(from, to, text, offset = 0) {
             area.focus();
@@ -162,8 +199,66 @@ function createMarkdown(css) {
             wrap("{{c" + Math.max(1, same ? number : number + 1) + "::", "}}");
         }
 
+        function insertCode() {
+            const selected = area.value.slice(area.selectionStart, area.selectionEnd);
+            const longest = Math.max(0, ...Array.from(selected.matchAll(/`+/g), m => m[0].length));
+            if (selected && !selected.includes("\n")) {
+                const mark = "`".repeat(longest + 1);
+                const pad = /^`|`$/.test(selected) ? " " : "";
+                wrap(mark + pad, pad + mark);
+            } else {
+                const mark = "`".repeat(Math.max(3, longest + 1));
+                const newline = area.selectionStart && area.value[area.selectionStart-1] !== "\n";
+                wrap((newline ? "\n" : "") + mark + "\n", "\n" + mark + "\n");
+            }
+        }
+
+        function continueList() {
+            const pos = area.selectionStart;
+            if (pos !== area.selectionEnd || (pos < area.value.length && area.value[pos] !== "\n"))
+                return false;
+            const before = area.value.slice(0, pos);
+            const line = before.slice(before.lastIndexOf("\n") + 1);
+            const match = line.match(/^(\s*)([-*+]|\d{1,9}[.)])\s+(\[[ xX]\]\s+)?(.*)$/);
+            if (!match) return false;
+            let fence = "";
+            for (const m of before.matchAll(/^ {0,3}(`{3,}|~{3,})(.*)$/gm)) {
+                if (!fence) fence = m[1];
+                else if (m[1].startsWith(fence) && !m[2].trim()) fence = "";
+            }
+            if (fence) return false;
+            const [, indent, marker, checkbox, body] = match;
+            if (!body.trim()) {
+                replace(pos - line.length, pos, "");
+            } else {
+                const next = marker.replace(/^\d+/, n => String(Number(n) + 1));
+                replace(pos, pos, "\n" + indent + next + (checkbox ? " [ ] " : " "));
+            }
+            return true;
+        }
+
+        area.addEventListener("paste", e => {
+            const file = Array.from(e.clipboardData?.files || []).find(f => f.type === "image/png");
+            if (!file) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const seq = revision, start = area.selectionStart, end = area.selectionEnd;
+            const reader = new FileReader();
+            reader.onload = () => {
+                if (seq !== revision || document.activeElement !== area) return;
+                session.send(["image", index, reader.result.split(",")[1]], fileName => {
+                    if (seq !== revision || document.activeElement !== area) return;
+                    if (fileName) replace(start, end, "![](<" + fileName + ">)");
+                    else label.textContent = "无法粘贴图片，请使用富文本区";
+                });
+            };
+            reader.readAsDataURL(file);
+        });
+        const codeButton = button("代码", "将选区设为代码，空选区插入代码块", insertCode);
+
         if (index === 0) {
             bar.append(button("挖空", "选中文字挖空 (Ctrl/⌘+Shift+C)", () => cloze(false)));
+            bar.append(codeButton);
             bar.append(button("取消挖空", "移除本字段的所有挖空，保留答案", () => {
                 const seq = revision;
                 session.send(["uncloze", index, area.value], value => {
@@ -171,11 +266,16 @@ function createMarkdown(css) {
                         replace(0, area.value.length, value);
                 });
             }));
-        }
+        } else bar.append(codeButton);
 
         area.addEventListener("keydown", e => {
+            if (e.isComposing || e.keyCode === 229) return;
             const key = e.key.toLowerCase();
-            if (e.key === "Escape") {
+            if (session.lists && e.key === "Enter" && !e.ctrlKey && !e.metaKey &&
+                !e.altKey && !e.shiftKey && continueList()) {
+                e.preventDefault();
+                e.stopPropagation();
+            } else if (e.key === "Escape") {
                 e.preventDefault();
                 e.stopPropagation();
                 open(false, false);
@@ -190,20 +290,26 @@ function createMarkdown(css) {
             }
         });
 
+        function toggleKey(e) {
+            if (!session.shortcut || e.isComposing || e.repeat || !e.altKey ||
+                !(e.ctrlKey || e.metaKey) || e.shiftKey || e.code !== "KeyM") return;
+            e.preventDefault();
+            e.stopPropagation();
+            open(panel.hidden, true);
+            if (panel.hidden) field.editingArea.refocus();
+        }
+        container.addEventListener("keydown", toggleKey, true);
+
         const observer = new ResizeObserver(fit);
         observer.observe(panel);
         if (visible.has(index) || (session.example && index === 0))
             open(true, session.example && index === 0);
         return {
             current: () => read(store),
-            setSource(seq, value) {
-                if (seq === revision && value !== area.value) {
-                    lastSource = area.value = value;
-                    fit();
-                }
-            },
+            setSource,
             remove() {
                 clearTimeout(timer);
+                container.removeEventListener("keydown", toggleKey, true);
                 observer.disconnect();
                 toggle.remove();
                 panel.remove();
@@ -213,11 +319,17 @@ function createMarkdown(css) {
     }
 
     function mount(config) {
+        const next = JSON.stringify(config.open);
+        if (defaults !== next) {
+            visible.clear();
+            config.names.forEach((name, i) => { if (config.open.includes(name)) visible.add(i); });
+            defaults = next;
+        }
         const session = active = {
             ...config, views: [],
             send(args, done) {
                 if (session !== active) return;
-                pycmd("workspace-md:" + JSON.stringify([session.token, ...args]), value => {
+                pycmd("ankimarkdown:" + JSON.stringify([session.token, ...args]), value => {
                     if (session === active && done) done(value);
                 });
             },
@@ -238,8 +350,8 @@ function createMarkdown(css) {
         old?.views.forEach(v => v.remove());
     }
 
-    function nativeEdit(token, index, revision, source) {
-        if (active?.token === token) active.views[index]?.setSource(revision, source);
+    function nativeEdit(token, index, revision, source, baseline) {
+        if (active?.token === token) active.views[index]?.setSource(revision, source, baseline);
     }
 
     return { mount, dispose, nativeEdit };
