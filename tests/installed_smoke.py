@@ -289,6 +289,54 @@ def run(phase, base):
     key(Qt.Key.Key_K, ctrl | shift)
     assert js("area.value") == "`x+y`"
     print("Button-free cloze, shared numbering, uncloze, undo and code shortcuts OK")
+    type_text("🍏 {{c1::甲}} 和 {{c3::乙::旧}}")
+    js("area.setSelectionRange(area.value.indexOf('乙'),area.value.indexOf('乙'))")
+    key(Qt.Key.Key_H, ctrl | shift)
+    assert js("document.activeElement.value") == "旧"
+    js("document.activeElement.value='新'")
+    key(Qt.Key.Key_Return)
+    assert js("area.value.endsWith('乙::新}}')"), js("area.value")
+    js("area.select()")
+    key(Qt.Key.Key_G, ctrl | shift)
+    assert js("area.value") == "🍏 {{c1::甲}} 和 {{c1::乙::新}}", js("area.value")
+    js("area.setSelectionRange(area.value.indexOf('乙'),area.value.indexOf('乙')+1)")
+    key(Qt.Key.Key_U, ctrl | shift)
+    assert js("area.value") == "🍏 {{c1::甲}} 和 乙", js("area.value")
+    key(Qt.Key.Key_Z, ctrl)
+    assert js("area.value.endsWith('乙::新}}')")
+    type_text("{{c1::漏掉结尾")
+    wait(500)
+    assert js("pane.innerText.includes('未闭合')"), js("pane.innerText")
+    type_text("![](missing-picture.jpg)")
+    wait(500)
+    assert js("pane.innerText.includes('找不到本地图片')")
+    from bs4 import BeautifulSoup
+
+    def verify_cloze(expected):
+        card = add.editor.note.ephemeral_card()
+        front, back = (
+            BeautifulSoup(side, "html.parser") for side in (card.question(), card.answer())
+        )
+        assert front.select_one(".cloze").get_text() == "[...]", str(front)[:300]
+        assert back.select_one(".cloze").get_text().strip() == expected, back.get_text()
+
+    type_text("std::vector<int>")
+    js("area.select()")
+    key(Qt.Key.Key_C, ctrl | shift)
+    verify_cloze("std::vector<int>")
+    block = "```cpp\nint i = 0;\nif (i) {\n  std::cout << i;\n}\n```"
+    type_text(block)
+    js("area.select()")
+    key(Qt.Key.Key_C, ctrl | shift)
+    assert js("area.value") == "{{c1::\n\n" + block + "\n\n}}"
+    verify_cloze(block[7:-4])
+    type_text(block)
+    js("area.setSelectionRange(area.value.indexOf('if'),area.value.length-4)")
+    key(Qt.Key.Key_C, ctrl | shift)
+    verify_cloze("if (i) {\n  std::cout << i;\n}")
+    key(Qt.Key.Key_U, ctrl | alt)
+    assert js("area.value") == block
+    print("Hint, grouping, local deletion, checks and C++ selections OK")
     js("area.setSelectionRange(area.value.length,area.value.length)")
     image = QImage(12, 12, QImage.Format.Format_ARGB32)
     image.fill(Qt.GlobalColor.blue)
@@ -311,8 +359,6 @@ def run(phase, base):
     note = col.get_note(add.history[0])
     assert Draft(note).sources["Content"] == value
     assert len(note.cards()) == 1
-    from bs4 import BeautifulSoup
-
     answer = BeautifulSoup(note.cards()[0].answer(), "html.parser")
     assert answer.select_one("pre").get_text() == "std::vector<int> a;"
     assert not col.get_empty_cards().notes
@@ -331,6 +377,6 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as tmp:
             for phase in ("install", "restart"):
                 subprocess.run(
-                    [sys.executable, "-Bu", __file__, phase, tmp], check=True, timeout=50
+                    [sys.executable, "-Bu", __file__, phase, tmp], check=True, timeout=85
                 )
         print("OK")

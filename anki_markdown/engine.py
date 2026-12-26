@@ -18,12 +18,13 @@ from pygments.formatters import HtmlFormatter
 from pygments.lexers import get_lexer_by_name
 from pygments.util import ClassNotFound
 
+from .clozes import CLOZE, ESCAPE, parse, splice, without_clozes
+
 MODEL = "Anki"
 ADDON_MODEL = "AnkiMarkdown"
 VISIBLE = ("Content", "Extra", "Memory Aid", "Reference")
 FIELDS = (*VISIBLE, "Title", "Markdown")
 BASIC = '<span class="anki-basic" hidden>{{c1::}}</span>'
-CLOZE = re.compile(r"\{\{c(\d+(?:,\d+)*)::")
 TITLE = re.compile(r"^<div class=\"title\">(.*?)</div>", re.DOTALL)
 MATH = re.compile(
     r"\\\((.+?)\\\)|\\\[(.+?)\\\]|\$\$(.+?)\$\$|\$(?![\s$])([^\n$]*?\S)\$(?!\d)", re.DOTALL
@@ -45,7 +46,22 @@ def _guard_code(markup: str) -> str:
     def guard(match):
         code = match[1]
         if CLOZE.search(code):
-            return match[0]
+            # A partial selection inside code keeps the cloze inside <code>.
+            # Only decode the escapes used by the smart selection command.
+            escaped = {
+                "::": '<span data-md-escape="1">:</span>:',
+                "}": '<span data-md-escape="1">}</span>',
+            }
+            spans, _ = parse(code, [])
+            code = splice(
+                code,
+                [
+                    (m.start(), m.end(), escaped[m[1]])
+                    for item in spans
+                    for m in ESCAPE.finditer(code, item.body, item.end)
+                ],
+            )
+            return "<code>" + code + "</code>"
         code = code.replace("::", ":<span>:</span>").replace("}}", "}<span>}</span>")
         return "<code>" + code + "</code>"
 
@@ -114,7 +130,7 @@ def render(source: str) -> str:
     body = _guard_code(MARKDOWN.render(MATH_OR_CODE.sub(protect, source)).strip())
     # A deletion around a fenced block must not put the closing </p> inside
     # the answer. Keep both sides valid even after Anki replaces the deletion.
-    body = re.sub(r"^<p>(\{\{c[\d,]+::|\}\})</p>$", r"\1", body, flags=re.MULTILINE)
+    body = re.sub(r"^<p>(\{\{c[\d,]+::|(?:::[^\n]*?)?\}\})</p>$", r"\1", body, flags=re.MULTILINE)
     body = body.replace("\ue100", "\n").replace("\ue101", "|")
 
     # Anki stores local media names unquoted and URL-escapes them at display time.
@@ -133,45 +149,6 @@ def combine(title: str, body: str, ordinary: bool) -> str:
     if not (heading or body.strip()):
         return ""
     return heading + body + (BASIC if ordinary else "")
-
-
-def without_clozes(text: str) -> str:
-    """Unwrap complete deletions from the inside out, discarding optional hints."""
-    # Anki's :: hint separator can also be part of a code example.
-    code = []
-    marker = "\ue102"
-    while marker in text:
-        marker += "\ue102"
-
-    def stash(match):
-        code.append(_unwrap(match[0]))
-        return f"{marker}{len(code) - 1}\ue103"
-
-    plain = _unwrap(CODE.sub(stash, text))
-    return re.sub(marker + r"(\d+)\ue103", lambda m: code[int(m[1])], plain)
-
-
-def _unwrap(text: str) -> str:
-    stack = []
-    chunks = []
-    cursor = 0
-    for token in re.finditer(CLOZE.pattern + r"|\}\}", text):
-        if token[1]:
-            chunks.append(text[cursor : token.start()])
-            stack.append((chunks, token[0]))
-            chunks = []
-        elif stack:
-            answer = ("".join(chunks) + text[cursor : token.start()]).split("::", 1)[0]
-            chunks, _ = stack.pop()
-            chunks.append(answer)
-        else:
-            continue
-        cursor = token.end()
-    chunks.append(text[cursor:])
-    while stack:
-        outer, opener = stack.pop()
-        chunks = [*outer, opener, *chunks]
-    return "".join(chunks)
 
 
 def set_content(note, source: str) -> None:
@@ -243,6 +220,8 @@ def _legacy(value: str) -> str:
     if not value:
         return ""
     soup = BeautifulSoup(value, "html.parser")
+    for span in soup.select('code span[data-md-escape="1"]'):
+        span.replace_with("\\" + span.get_text())
     # Prevent the converter escaping underscores in TeX subscripts.
     formulas = []
     for node in soup.find_all(string=re.compile(r"\\[\[(]")):

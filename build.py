@@ -19,6 +19,7 @@ FILES = (
     "config.json",
     "config.md",
     "engine.py",
+    "clozes.py",
     "templates.py",
     "native.py",
     "native.js",

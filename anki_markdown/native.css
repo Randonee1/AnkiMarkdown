@@ -62,3 +62,22 @@
     font-size: .88em;
     color: var(--fg-subtle);
 }
+.workspace-md-prompt {
+    display: flex;
+    align-items: center;
+    gap: .55em;
+    padding: 6px 8px;
+    font-size: .88em;
+    flex-wrap: wrap;
+    color: var(--fg);
+}
+.workspace-md-prompt input {
+    flex: 1;
+    min-width: 6em;
+    font: inherit;
+    color: inherit;
+    background: var(--canvas);
+    border: 1px solid var(--border);
+    border-radius: var(--border-radius);
+    padding: 3px 6px;
+}

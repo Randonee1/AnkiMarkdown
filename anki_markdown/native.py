@@ -13,7 +13,8 @@ from pathlib import Path
 import aqt
 from aqt import gui_hooks
 
-from .engine import ADDON_MODEL, BASIC, FIELDS, MODEL, VISIBLE, Draft, without_clozes
+from .clozes import checks, command
+from .engine import ADDON_MODEL, BASIC, FIELDS, MODEL, VISIBLE, Draft, numbers
 from .examples import EXAMPLES
 
 HERE = Path(__file__).parent
@@ -49,6 +50,7 @@ class Session:
         self.mounted = False
         self.dirty = False
         self.revisions = [0] * len(VISIBLE)
+        self.previous = None
 
     def for_editor(self, key):
         value = self.draft.note[key]
@@ -120,8 +122,21 @@ class Session:
             self.native_edit(index, args[0])
             key = VISIBLE[index]
             return [self.draft.sources[key], self.rich_original(key)]
-        if action == "uncloze":
-            return without_clozes(args[0])
+        if action == "cloze" and index == 0:
+            return command(*args)
+        if action == "check":
+            note = self.draft.note
+            key = VISIBLE[index]
+            if self.previous is None:
+                self.previous = {card.ord + 1 for card in note.cards()} if note.id else set()
+            return checks(
+                self.draft.sources[key],
+                note[key],
+                index == 0,
+                self.previous,
+                set(numbers(note)) if index == 0 else set(),
+                self.editor.mw.col.media,
+            )
         if action == "image":
             return paste_image(self.editor.mw.col, args[0])
 

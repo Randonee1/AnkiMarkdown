@@ -65,6 +65,26 @@ function createMarkdown(css) {
         error.className = "workspace-md-warning";
         error.setAttribute("role", "alert");
         error.hidden = true;
+        const issues = document.createElement("div");
+        issues.className = "workspace-md-warning";
+        issues.setAttribute("role", "status");
+        issues.hidden = true;
+        let checkTimer;
+        function scheduleCheck() {
+            clearTimeout(checkTimer);
+            issues.hidden = true;
+            if (panel.hidden || !area.value.trim()) return;
+            const seq = revision;
+            checkTimer = setTimeout(() => session.send(["check", index], messages => {
+                if (!messages || seq !== revision || panel.hidden) return;
+                issues.textContent = messages.join("。");
+                issues.hidden = !messages.length;
+            }), 420);
+        }
+        function warn(message) {
+            error.textContent = message;
+            error.hidden = false;
+        }
         function updateControls() {
             const empty = !area.value.trim();
             restore.hidden = panel.hidden || original === null || area.value === original;
@@ -75,7 +95,7 @@ function createMarkdown(css) {
             error.hidden = true;
         }
         updateControls();
-        panel.append(warning, error, area);
+        panel.append(warning, error, issues, area);
         const shortcut = session.shortcut ? " (Ctrl/⌘ + Alt/Option + M)" : "";
         const toggle = button("MD", "打开/关闭 Markdown 编辑器" + shortcut, toggleMarkdown);
         toggle.className = "workspace-md-toggle";
@@ -120,9 +140,11 @@ function createMarkdown(css) {
         }
 
         function showMarkdown(show) {
+            closePrompt();
             panel.hidden = !show;
             toggle.setAttribute("aria-pressed", String(show));
             updateControls();
+            scheduleCheck();
             if (show) {
                 visible.add(index);
             } else {
@@ -181,6 +203,7 @@ function createMarkdown(css) {
             updateControls();
             fit();
             const seq = ++revision;
+            scheduleCheck();
             pending = true;
             session.send(["input", index, area.value, seq], html => {
                 if (seq !== revision || html == null) return;
@@ -218,6 +241,7 @@ function createMarkdown(css) {
                 fit();
             }
             updateControls();
+            scheduleCheck();
         }
 
         function replace(from, to, text, offset = 0) {
@@ -237,12 +261,57 @@ function createMarkdown(css) {
             replace(a, b, prefix + area.value.slice(a, b) + suffix, suffix.length);
         }
 
-        function cloze(same) {
-            let number = 0;
-            for (const match of area.value.matchAll(/\{\{c(\d+(?:,\d+)*)::/g)) {
-                number = Math.max(number, ...match[1].split(",").map(Number));
+        let prompt = null;
+        function closePrompt() {
+            prompt?.remove();
+            prompt = null;
+        }
+
+        function editHint(value, submit) {
+            closePrompt();
+            const label = document.createElement("label");
+            label.className = "workspace-md-prompt";
+            const input = document.createElement("input");
+            input.type = "text";
+            input.value = value;
+            label.append("挖空提示", input, "回车保存，留空删除，Esc 取消");
+            prompt = label;
+            area.before(label);
+            input.addEventListener("keydown", event => {
+                event.stopPropagation();
+                if (event.isComposing || event.keyCode === 229) return;
+                if (event.key !== "Enter" && event.key !== "Escape") return;
+                event.preventDefault();
+                const next = input.value;
+                area.focus({preventScroll: true});
+                if (event.key === "Enter") submit(next);
+            });
+            input.addEventListener("blur", closePrompt);
+            input.focus();
+            input.select();
+        }
+
+        function cloze(action) {
+            const source = area.value, seq = revision;
+            const a = area.selectionStart, b = area.selectionEnd;
+            // DOM offsets count UTF-16 units. Python counts Unicode code points.
+            const start = Array.from(source.slice(0, a)).length;
+            const stop = start + Array.from(source.slice(a, b)).length;
+            function apply(hint = null) {
+                if (source !== area.value || revision !== seq) return;
+                session.send(["cloze", index, source, start, stop, action, hint], edit => {
+                    if (!edit || seq !== revision || source !== area.value ||
+                        document.activeElement !== area || panel.hidden) return;
+                    if (edit.error) return warn(edit.error);
+                    if ("hint" in edit) return editHint(edit.hint, apply);
+                    const chars = Array.from(source);
+                    const from = chars.slice(0, edit.start).join("").length;
+                    const to = from + chars.slice(edit.start, edit.stop).join("").length;
+                    if (source.slice(from, to) !== edit.text)
+                        replace(from, to, edit.text, edit.offset || 0);
+                });
             }
-            wrap("{{c" + Math.max(1, same ? number : number + 1) + "::", "}}");
+            apply();
         }
 
         function insertCode() {
@@ -294,8 +363,11 @@ function createMarkdown(css) {
                 if (seq !== revision || document.activeElement !== area) return;
                 session.send(["image", index, reader.result.split(",")[1]], fileName => {
                     if (seq !== revision || document.activeElement !== area) return;
-                    if (fileName) replace(start, end, "![](<" + fileName + ">)");
-                    else {
+                    if (fileName) {
+                        const line = area.value.slice(0, start).split("\n").pop();
+                        const separate = /^ {0,3}(?:`{3,}|~{3,})[ \t]*$/.test(line);
+                        replace(start, end, (separate ? "\n" : "") + "![](<" + fileName + ">)");
+                    } else {
                         error.textContent = "无法粘贴图片，请使用富文本区";
                         error.hidden = false;
                     }
@@ -303,14 +375,6 @@ function createMarkdown(css) {
             };
             reader.readAsDataURL(file);
         });
-
-        function uncloze() {
-            const seq = revision, source = area.value;
-            session.send(["uncloze", index, source], value => {
-                if (seq === revision && document.activeElement === area && area.value === source &&
-                    value != null && value !== source) replace(0, source.length, value);
-            });
-        }
 
         area.addEventListener("keydown", e => {
             if (e.isComposing || e.keyCode === 229) return;
@@ -328,8 +392,12 @@ function createMarkdown(css) {
                 // Option may change e.key on macOS. Use the physical key for
                 // these combinations, without overriding AltGr text entry.
                 if (e.getModifierState("AltGraph")) return;
-                if (index === 0 && e.shiftKey && (key === "c" || e.code === "KeyC")) cloze(e.altKey);
-                else if (index === 0 && e.altKey && !e.shiftKey && e.code === "KeyU") uncloze();
+                if (index === 0 && e.shiftKey && (key === "c" || e.code === "KeyC"))
+                    cloze(e.altKey ? "reuse" : "new");
+                else if (index === 0 && e.altKey && !e.shiftKey && e.code === "KeyU") cloze("all");
+                else if (index === 0 && !e.altKey && e.shiftKey && key === "u") cloze("local");
+                else if (index === 0 && !e.altKey && e.shiftKey && key === "h") cloze("hint");
+                else if (index === 0 && !e.altKey && e.shiftKey && key === "g") cloze("group");
                 else if (e.shiftKey && !e.altKey && key === "k") insertCode();
                 else if (!e.shiftKey && !e.altKey && key === "b") wrap("**", "**");
                 else if (!e.shiftKey && !e.altKey && key === "i") wrap("*", "*");
@@ -358,6 +426,7 @@ function createMarkdown(css) {
             setSource,
             remove() {
                 clearTimeout(timer);
+                clearTimeout(checkTimer);
                 container.removeEventListener("keydown", toggleKey, true);
                 htmlBadge.removeEventListener("click", switchToHtml, true);
                 visibility.disconnect();
