@@ -1,0 +1,23 @@
+/* Markdown content is already HTML. Keep non-JS readers usable. */
+.sheet .anki-basic{display:none!important}
+.sheet .title{font-size:1.11em;font-weight:650;line-height:1.5;margin-bottom:.64em}
+.sheet .title:only-child{margin-bottom:0}
+.sheet .text p,.val p{margin:0 0 .68em}
+.sheet .text p:last-of-type,.val p:last-child{margin-bottom:0}
+.sheet .text p:has(+ul),.sheet .text p:has(+ol){margin-bottom:.22em}
+.sheet :is(h1,h2,h3,h4,h5,h6){margin:1em 0 .32em;font-weight:600;line-height:1.4}
+.sheet h1{font-size:1.15em}
+.sheet h2{font-size:1.06em}
+.sheet :is(h3,h4,h5,h6){font-size:1em}
+.sheet :is(h1,h2,h3,h4,h5,h6):first-child{margin-top:0}
+.sheet blockquote{border-left:3px solid var(--line2);margin:.65em 0;padding:.12em 0 .12em .9em;color:var(--ink2)}
+.sheet hr{border:0;border-top:1px solid var(--hair);margin:1em 0}
+.sheet .md-code{margin:.65em 0;padding:.85em 1em;border-radius:9px;background-color:var(--soft);overflow-x:auto;white-space:pre;tab-size:4}
+.sheet .md-code code{padding:0;background:none;font:inherit}
+.sheet .md-code .nb,.sheet .md-code .nf{color:var(--answer)}
+.sheet table:has(thead){display:table;width:100%;margin:.6em 0;text-align:left;font-size:.92em}
+.sheet table:has(thead) :is(td,th){border-bottom:1px solid var(--hair);padding:.36em .68em}
+.sheet table:has(thead) th{color:var(--ink2);background:var(--soft);font-weight:600}
+.sheet a[data-anki-ref]{cursor:pointer}
+.sheet .cloze.mask *{color:transparent!important;background-color:transparent!important}
+@media(max-width:480px){.sheet{padding:26px 20px}.sheet .md-code{font-size:15px}}

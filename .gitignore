@@ -1,0 +1,22 @@
+# Only track source, docs, tests and build inputs. Exclude profiles and artifacts.
+/*
+!/.gitignore
+!/README.md
+!/build.py
+!/pyproject.toml
+!/uv.lock
+!/anki_markdown/
+!/tests/
+!/docs/
+__pycache__/
+*.py[cod]
+*.anki2*
+*.ankiaddon
+*.apkg
+*.colpkg
+*.db*
+*.log
+*.env
+collection.media/
+user_files/
+meta.json
