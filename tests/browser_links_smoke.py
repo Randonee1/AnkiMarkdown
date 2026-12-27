@@ -222,10 +222,10 @@ if __name__ == "__main__":
     else:
         root = Path(__file__).resolve().parents[1]
         sys.path.insert(0, str(root))
-        from build import build
+        from build import OUT, build
 
-        build()
         with TemporaryDirectory() as tmp:
+            build(Path(tmp) / OUT.name)
             for args in ([root / "tests" / "installed_smoke.py", "install"], [__file__]):
                 subprocess.run([sys.executable, "-Bu", *args, tmp], check=True, timeout=45)
         print("PASS installed browser links")

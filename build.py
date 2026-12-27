@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
 import re
+import subprocess
 import tomllib
 from importlib.metadata import distribution
+from io import BytesIO
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -74,8 +78,11 @@ def isolated(data: bytes) -> bytes:
 def dependencies():
     locked = tomllib.loads((ROOT / "uv.lock").read_text())
     pins = {p["name"]: p["version"] for p in locked["package"]}
-    if pins["ankimarkdown"] != VERSION:
-        raise ValueError("Update the lockfile or package version")
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    if not VERSION == project["version"] == pins["ankimarkdown"]:
+        raise ValueError("Version mismatch between manifest.json, pyproject.toml and uv.lock")
+    if MANIFEST["package"] != "ankimarkdown" or not MANIFEST["name"]:
+        raise ValueError("Invalid AnkiMarkdown package identity")
     yield "vendor/__init__.py", b""
     for name, module in VENDOR.items():
         dist = distribution(name)
@@ -99,6 +106,17 @@ def dependencies():
             raise ValueError(f"Missing notices for {name}: {sorted(missing)}")
 
 
+def write_once(path: Path, data: bytes) -> None:
+    """Allow repeatable builds, but never overwrite an existing artifact."""
+    path.parent.mkdir(exist_ok=True, parents=True)
+    try:
+        with path.open("xb") as stream:
+            stream.write(data)
+    except FileExistsError:
+        if path.is_symlink() or path.read_bytes() != data:
+            raise FileExistsError(f"{path.name} differs. Choose a new version.") from None
+
+
 def build(output: Path = OUT) -> Path:
     files = {name: (SRC / name).read_bytes() for name in FILES}
     files["__init__.py"] = (SRC / "addon.py").read_bytes()
@@ -107,17 +125,49 @@ def build(output: Path = OUT) -> Path:
     for notice in ("THIRD_PARTY.md", "LICENSE.proposed.md"):
         files[notice] = (ROOT / notice).read_bytes()
     files.update(dependencies())
-    output.parent.mkdir(exist_ok=True, parents=True)
-    with ZipFile(output, "w") as archive:
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as archive:
         for name, data in sorted(files.items()):
+            if name.startswith("/") or ".." in name.split("/") or "\\" in name:
+                raise ValueError(f"Unsafe archive path: {name}")
             if name.endswith(".py"):
                 compile(data, name, "exec")
             item = ZipInfo(name)
             item.compress_type = ZIP_DEFLATED
             item.external_attr = 0o100644 << 16
             archive.writestr(item, data)
+    with ZipFile(buffer) as archive:
+        if archive.namelist() != sorted(files) or archive.testzip():
+            raise ValueError("Archive contents do not match the build manifest")
+    write_once(output, buffer.getvalue())
     return output
 
 
+def release() -> Path:
+    """Create a local candidate from a clean commit and record its checksum."""
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+    if git("status", "--porcelain", "--untracked-files=all"):
+        raise SystemExit("Release builds require a clean Git checkout.")
+    commit = git("rev-parse", "HEAD")
+    tag = f"v{VERSION}"
+    if git("tag", "--list", tag) and git("rev-list", "-1", tag) != commit:
+        raise SystemExit(f"{tag} already identifies a different commit. Choose a new version.")
+    package = build()
+    digest = hashlib.sha256(package.read_bytes()).hexdigest()
+    checksum = package.with_name(package.name + ".sha256")
+    write_once(checksum, f"{digest}  {package.name}\n".encode())
+    with ZipFile(package) as archive:
+        print(f"{commit}  {VERSION}  {len(archive.namelist())} files")
+    print(f"{digest}  {package.name}")
+    return package
+
+
 if __name__ == "__main__":
-    print(build())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--release", action="store_true", help="require clean Git and write SHA-256"
+    )
+    print(release() if parser.parse_args().release else build())

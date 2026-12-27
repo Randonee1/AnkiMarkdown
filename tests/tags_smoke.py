@@ -11,7 +11,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from build import build
+from build import OUT, build
 
 PATH = "计算机::操作系统::进程管理"
 SPECIAL = """a*_"|&<>\\'"""
@@ -335,8 +335,8 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:
         run(sys.argv[1], Path(sys.argv[2]))
     else:
-        build()
         with TemporaryDirectory() as tmp:
+            build(Path(tmp) / OUT.name)
             for phase in ("install", "active", "disabled", "safe"):
                 script = ROOT / "tests" / "installed_smoke.py" if phase == "install" else __file__
                 subprocess.run([sys.executable, "-Bu", script, phase, tmp], check=True, timeout=90)

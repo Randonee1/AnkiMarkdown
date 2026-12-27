@@ -58,7 +58,7 @@ def run(phase, base):
     col = mw.col
     assert not col.models.by_name("AnkiMarkdown")
     if phase == "install":
-        result = mw.addonManager.install(str(OUT))
+        result = mw.addonManager.install(str(base / OUT.name))
         print("Installer:", result)
         assert result.compatible and result.name == "AnkiMarkdown"
         mw.close()
@@ -69,7 +69,7 @@ def run(phase, base):
     from ankimarkdown.engine import Draft, render
 
     assert native.HERE.resolve() == (base / "addons21" / "ankimarkdown").resolve()
-    with ZipFile(OUT) as archive:
+    with ZipFile(base / OUT.name) as archive:
         assert not archive.testzip()
         for file in ("native.py", "native.js", "format.js", "look.js", "code.css", "card.js"):
             assert (native.HERE / file).read_bytes() == archive.read(file)
@@ -662,8 +662,8 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:
         run(sys.argv[1], Path(sys.argv[2]))
     else:
-        build()
         with tempfile.TemporaryDirectory() as tmp:
+            build(Path(tmp) / OUT.name)
             for phase in ("install", "restart"):
                 subprocess.run(
                     [sys.executable, "-Bu", __file__, phase, tmp], check=True, timeout=85

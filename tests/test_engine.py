@@ -206,6 +206,11 @@ class TestMarkdown(unittest.TestCase):
             a = build(Path(tmp) / "a.ankiaddon")
             b = build(Path(tmp) / "b.ankiaddon")
             self.assertEqual(a.read_bytes(), b.read_bytes())
+            self.assertEqual(build(a), a)
+            b.write_bytes(b"existing package")
+            with self.assertRaises(FileExistsError):
+                build(b)
+            self.assertEqual(b.read_bytes(), b"existing package")
             with ZipFile(a) as z:
                 self.assertIsNone(z.testzip())
                 self.assertIn("manifest.json", z.namelist())
