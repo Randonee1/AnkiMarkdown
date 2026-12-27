@@ -1,6 +1,7 @@
 """Run with python -m unittest discover -s tests. No existing Anki profile required."""
 
 import unittest
+from importlib.metadata import distribution
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -211,7 +212,16 @@ class TestMarkdown(unittest.TestCase):
                 self.assertNotIn("migrate.py", z.namelist())
                 self.assertFalse(any(x.endswith((".pyc", ".db", ".anki2")) for x in z.namelist()))
                 self.assertNotIn(b"autoSync", z.read("__init__.py"))
-                self.assertIn("licenses/mdurl-0.1.2/LICENSE", z.namelist())
+                for name in ("mdurl", "markdown-it-py", "markdownify", "pygments"):
+                    dist = distribution(name)
+                    for file in dist.files:
+                        if file.name.startswith(("LICENSE", "AUTHORS", "NOTICE")):
+                            self.assertEqual(
+                                z.read(f"licenses/{name}-{dist.version}/{file.name}"),
+                                file.read_binary(),
+                            )
+                self.assertIn("THIRD_PARTY.md", z.namelist())
+                self.assertIn("LICENSE.proposed.md", z.namelist())
 
 
 if __name__ == "__main__":

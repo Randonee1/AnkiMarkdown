@@ -169,6 +169,10 @@ For this preview, install `dist/AnkiMarkdown-0.7.0+notes.3.ankiaddon` using the 
 
 The build rewrites imports into the add-on's namespace and includes the bundled libraries' license files under `licenses/`. These notices cover their respective libraries. For older templates with a recognized loader, the math display code substitutes the bundled `legacy.js` in the rendered copy to wait for the old `_card.js`. The generated standalone type needs no external script.
 
+## Licensing
+
+The [proposed project license](LICENSE.proposed.md) is pending approval. This local preview includes [third-party notices](THIRD_PARTY.md) and the original upstream license and attribution files.
+
 ## Run the tests
 
 After `uv sync --locked`, run these commands from the project root. Run the scripts one at a time because each integration script rebuilds the same package.

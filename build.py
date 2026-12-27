@@ -80,17 +80,22 @@ def dependencies():
         dist = distribution(name)
         if dist.version != pins[name]:
             raise ValueError(f"Run uv sync --locked before building ({name})")
-        notices = 0
+        notices = set()
         for f in dist.files or ():
-            if f.name.startswith("LICENSE") and ".dist-info" in f.parts[0]:
-                notices += 1
+            if ".dist-info" in f.parts[0] and f.name.startswith(("LICENSE", "AUTHORS", "NOTICE")):
+                notices.add(f.name)
                 yield f"licenses/{name}-{dist.version}/{f.name}", f.read_binary()
             elif f.parts[0] == module and f.suffix == ".py":
                 if str(f) in ("pygments/__main__.py", "pygments/sphinxext.py"):
                     continue
                 yield f"vendor/{f}", isolated(f.read_binary())
-        if not notices:
-            raise ValueError(f"Missing license for {name}")
+        required = {"LICENSE"}
+        if name == "pygments":
+            required.add("AUTHORS")
+        if name == "markdown-it-py":
+            required.add("LICENSE.markdown-it")
+        if missing := required - notices:
+            raise ValueError(f"Missing notices for {name}: {sorted(missing)}")
 
 
 def build(output: Path = OUT) -> Path:
@@ -98,6 +103,8 @@ def build(output: Path = OUT) -> Path:
     files["__init__.py"] = (SRC / "addon.py").read_bytes()
     for name in ("engine.py", "codeblocks.py"):
         files[name] = isolated(files[name])
+    for notice in ("THIRD_PARTY.md", "LICENSE.proposed.md"):
+        files[notice] = (ROOT / notice).read_bytes()
     files.update(dependencies())
     output.parent.mkdir(exist_ok=True, parents=True)
     with ZipFile(output, "w") as archive:
