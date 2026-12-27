@@ -27,9 +27,10 @@ from aqt.tagedit import TagEdit
 from aqt.utils import askUser
 
 from . import native, navigation
-from .content import RETAINED, SaveState, applies, can_add
+from .content import SaveState, applies, can_add, retained_message
 from .engine import MODEL, VISIBLE, Draft, numbers, without_clozes
 from .examples import EXAMPLES
+from .i18n import chinese, tr
 from .widgets import Preview, SourceEdit, button, label, stylesheet
 
 LABELS = {
@@ -63,20 +64,59 @@ class Panel(QWidget):
         self.actions = QHBoxLayout()
         self.actions.setSpacing(6)
         outer.addLayout(self.actions)
-        self.actions.addWidget(button("加粗", "加粗  Ctrl+B", lambda: self.active.wrap("**", "**")))
-        self.actions.addWidget(button("公式", "插入行内公式", lambda: self.active.wrap("$", "$")))
-        self.actions.addWidget(button("图片", "插入本地图片，也可直接粘贴", self.image))
+        self.actions.addWidget(
+            button(
+                tr("Bold", "加粗"),
+                tr("Bold  Ctrl+B", "加粗  Ctrl+B"),
+                lambda: self.active.wrap("**", "**"),
+            )
+        )
+        self.actions.addWidget(
+            button(
+                tr("Math", "公式"),
+                tr("Insert inline math", "插入行内公式"),
+                lambda: self.active.wrap("$", "$"),
+            )
+        )
+        self.actions.addWidget(
+            button(
+                tr("Image", "图片"),
+                tr("Insert a local image or paste one directly", "插入本地图片，也可直接粘贴"),
+                self.image,
+            )
+        )
         self.actions.addStretch()
         if editor.addMode:
-            menu_button = button("示例 ▾", "试写示例，不会自动添加", lambda: None)
+            menu_button = button(
+                tr("Examples ▾", "示例 ▾"),
+                tr("Try a sample without adding it", "试写示例，不会自动添加"),
+                lambda: None,
+            )
             menu = QMenu(menu_button)
-            for title in EXAMPLES:
-                menu.addAction(title, lambda checked=False, name=title: self.example(name))
+            for title, caption in zip(
+                EXAMPLES,
+                (
+                    "Sorting lists",
+                    "List comprehensions",
+                    "Sequence types",
+                    "Softmax",
+                    "Swapping values",
+                ),
+                strict=True,
+            ):
+                menu.addAction(
+                    tr(caption, title), lambda checked=False, name=title: self.example(name)
+                )
             menu.addSeparator()
-            menu.addAction("清空示例", lambda: self.example(None))
+            menu.addAction(tr("Clear Example", "清空示例"), lambda: self.example(None))
             menu_button.setMenu(menu)
             self.actions.addWidget(menu_button)
-        self.toggle = button("预览", "显示或收起预览  Ctrl+P", self.layout_panels, toggle=True)
+        self.toggle = button(
+            tr("Preview", "预览"),
+            tr("Toggle preview  Ctrl+P", "显示或收起预览  Ctrl+P"),
+            self.layout_panels,
+            toggle=True,
+        )
         self.toggle.setChecked(True)
         self.actions.addWidget(self.toggle)
         self.split = QSplitter(Qt.Orientation.Horizontal)
@@ -100,7 +140,8 @@ class Panel(QWidget):
             bar = QHBoxLayout()
             bar.setSpacing(9)
             bar.addWidget(label(key))
-            bar.addWidget(label(zh, "subtle"))
+            if chinese():
+                bar.addWidget(label(zh, "subtle"))
             bar.addStretch()
             stack.addLayout(bar)
             edit = self.fields[key] = SourceEdit(self, key)
@@ -115,7 +156,7 @@ class Panel(QWidget):
         self.split.addWidget(self.preview)
         self.split.setSizes([530, 620])
         bottom = QHBoxLayout()
-        bottom.addWidget(label("标签", "subtle"))
+        bottom.addWidget(label(tr("Tags", "标签"), "subtle"))
         self.tags = TagEdit(self)
         self.tags.setCol(self.col)
         self.tags.textChanged.connect(self.changed_tags)
@@ -174,7 +215,11 @@ class Panel(QWidget):
         self.preview.note = note
         self.preview.ord.clear()
         self.preview.front.setChecked(True)
-        self.status.setText("开发副本" if self.editor.addMode else "开发副本 · 自动保存")
+        self.status.setText(
+            tr("Development copy", "开发副本")
+            if self.editor.addMode
+            else tr("Development copy · Autosave", "开发副本 · 自动保存")
+        )
         self.loading = False
         self.scroll.verticalScrollBar().setValue(0)
         self.preview_timer.start()
@@ -185,7 +230,7 @@ class Panel(QWidget):
             self._narrow = narrow
             self.toggle.setChecked(not narrow)
         preview = self.toggle.isChecked()
-        self.toggle.setText("编辑" if narrow and preview else "预览")
+        self.toggle.setText(tr("Edit", "编辑") if narrow and preview else tr("Preview", "预览"))
         self.sources.setVisible(not narrow or not preview)
         self.preview.setVisible(preview)
 
@@ -214,10 +259,10 @@ class Panel(QWidget):
         self.sample = None
         self.preview_timer.start()
         if self.editor.addMode:
-            self.status.setText("开发副本")
+            self.status.setText(tr("Development copy", "开发副本"))
         else:
             self.dirty = True
-            self.status.setText("编辑中")
+            self.status.setText(tr("Editing", "编辑中"))
             self.save_timer.start()
 
     def save(self, callback=None):
@@ -230,20 +275,24 @@ class Panel(QWidget):
         note, retained = self.saves.prepare(original)
         self.dirty = False
         if retained:
-            self.status.setText(RETAINED)
+            self.status.setText(retained_message())
             if callback:
-                aqt.utils.tooltip(RETAINED, parent=self.mw)
+                aqt.utils.tooltip(retained_message(), parent=self.mw)
         if note is None:
             if callback:
                 QTimer.singleShot(0, callback)
             return
         previous = {c.ord + 1 for c in note.cards()}
         stale = previous - set(note.cloze_numbers_in_fields())
-        status = "旧编号仍保留，可检查「空卡片」" if stale else "开发副本 · 已保存"
+        status = (
+            tr("Old numbers remain. Check Empty Cards.", "旧编号仍保留，可检查「空卡片」")
+            if stale
+            else tr("Development copy · Saved", "开发副本 · 已保存")
+        )
 
         def saved(_):
             if self.draft and original is self.draft.note and not self.dirty:
-                self.status.setText(RETAINED if retained else status)
+                self.status.setText(retained_message() if retained else status)
             if callback:
                 callback()
 
@@ -270,7 +319,13 @@ class Panel(QWidget):
 
     def image(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "添加图片", "", "图片 (*.png *.jpg *.jpeg *.webp *.gif *.svg)"
+            self,
+            tr("Add Image", "添加图片"),
+            "",
+            tr(
+                "Images (*.png *.jpg *.jpeg *.webp *.gif *.svg)",
+                "图片 (*.png *.jpg *.jpeg *.webp *.gif *.svg)",
+            ),
         )
         if path:
             self.active.add_image(path)
@@ -279,7 +334,9 @@ class Panel(QWidget):
         if (
             self.sample is None
             and any(self.draft.sources.values())
-            and not askUser("替换当前未保存的内容？", parent=self)
+            and not askUser(
+                tr("Replace the current unsaved content?", "替换当前未保存的内容？"), parent=self
+            )
         ):
             return
         self.loading = True
@@ -288,7 +345,11 @@ class Panel(QWidget):
             self.fields[key].setPlainText(source)
         self.loading = False
         self.sample = name
-        self.status.setText("示例 · 尚未添加" if name else "开发副本")
+        self.status.setText(
+            tr("Example · Not added", "示例 · 尚未添加")
+            if name
+            else tr("Development copy", "开发副本")
+        )
         self.preview.ord.clear()
         self.preview.back.setChecked(bool(name))
         self.preview.front.setChecked(not name)
@@ -338,7 +399,7 @@ def open_examples():
 
 def size_add(add):
     if hasattr(add.editor, "markdown_panel"):
-        add.setWindowTitle("添加笔记 · Anki 开发副本")
+        add.setWindowTitle(tr("Add Note · Anki Development Copy", "添加笔记 · Anki 开发副本"))
         if add.width() < 1080 or add.height() < 760:
             area = QApplication.primaryScreen().availableGeometry()
             add.resize(min(1260, area.width() - 60), min(900, area.height() - 95))
@@ -366,14 +427,22 @@ def install(demo=False, *, split=False):
         examples = native.open_examples
 
     def toolbar(links, bar):
-        links.insert(2, bar.create_link("md-examples", "试写", examples, tip="打开 Markdown 示例"))
+        links.insert(
+            2,
+            bar.create_link(
+                "md-examples",
+                tr("Try It", "试写"),
+                examples,
+                tip=tr("Open a Markdown example", "打开 Markdown 示例"),
+            ),
+        )
 
     gui_hooks.top_toolbar_did_init_links.append(toolbar)
 
     def ready():
         aqt.mw.pm.profile.update(autoSync=False, syncMedia=False)
         if aqt.mw.col.models.id_for_name(MODEL):
-            aqt.mw.setWindowTitle("Anki · 开发副本")
+            aqt.mw.setWindowTitle(tr("Anki · Development Copy", "Anki · 开发副本"))
             if demo:
                 QTimer.singleShot(150, examples)
 

@@ -18,6 +18,7 @@ FILES = (
     "manifest.json",
     "config.json",
     "config.md",
+    "i18n.py",
     "engine.py",
     "links.py",
     "links.js",

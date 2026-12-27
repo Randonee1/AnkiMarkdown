@@ -33,6 +33,7 @@ from aqt.theme import theme_manager
 from aqt.webview import AnkiWebView, AnkiWebViewKind
 
 from .engine import numbers
+from .i18n import tr
 from .native import FORMAT, SourceShortcuts, shortcuts
 from .navigation import prepare_face
 
@@ -219,18 +220,25 @@ class Preview(QFrame):
         layout.setContentsMargins(8, 8, 8, 8)
         bar = QHBoxLayout()
         bar.setContentsMargins(8, 4, 6, 5)
-        self.title = label("实时预览")
+        self.title = label(tr("Live Preview", "实时预览"))
         bar.addWidget(self.title)
         self.mode = label("", "mode")
         bar.addWidget(self.mode)
         self.ord = QComboBox()
-        self.ord.setToolTip("预览不同编号生成的卡片")
+        self.ord.setToolTip(tr("Preview a card by cloze number", "预览不同编号生成的卡片"))
         self.ord.activated.connect(self.draw)
         bar.addWidget(self.ord)
         bar.addStretch()
         self.group = QButtonGroup(self)
-        self.front = button("正面", "查看题面", self.draw, toggle=True)
-        self.back = button("背面", "查看答案和补充", self.draw, toggle=True)
+        self.front = button(
+            tr("Front", "正面"), tr("Show question", "查看题面"), self.draw, toggle=True
+        )
+        self.back = button(
+            tr("Back", "背面"),
+            tr("Show answer and extra fields", "查看答案和补充"),
+            self.draw,
+            toggle=True,
+        )
         self.front.setChecked(True)
         for b in (self.front, self.back):
             self.group.addButton(b)
@@ -269,7 +277,11 @@ class Preview(QFrame):
             if selected in ids:
                 self.ord.setCurrentIndex(ids.index(selected))
         self.ord.setVisible(len(ids) > 1)
-        self.mode.setText(f"挖空 · {len(ids)} 张" if ids else "普通问答")
+        self.mode.setText(
+            tr(f"Cloze · {len(ids)}", f"挖空 · {len(ids)} 张")
+            if ids
+            else tr("Question and answer", "普通问答")
+        )
         ordinal = self.ord.currentData() - 1
         classes = theme_manager.body_classes_for_card_ord(ordinal)
         if not self.note["Content"]:

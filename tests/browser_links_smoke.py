@@ -29,7 +29,9 @@ def check(browser, single, multi, *, screenshot=None):
     view = browser.form.tableView
     viewport = view.viewport()
     clipboard = app.clipboard()
-    labels = ["复制笔记链接", "复制卡片链接"]
+    zh = os.environ.get("ANKIMARKDOWN_TEST_LANG", "en_US").startswith("zh")
+    labels = ["复制笔记链接", "复制卡片链接"] if zh else ["Copy Note Link", "Copy Card Link"]
+    card_name = "卡片" if zh else "Card"
     first, *middle, last = sorted(multi.cards(), key=lambda c: c.ord)
     (only,) = single.cards()
     assert first.id != last.id and not browser.table.is_notes_mode()
@@ -73,7 +75,8 @@ def check(browser, single, multi, *, screenshot=None):
                 QTest.mouseClick(buttons.button(QDialogButtonBox.StandardButton.Cancel), left)
                 return
             idx = listing.model().index(listing.model().rowCount() - 1, 0)
-            assert idx.data() == f"卡片 · c{last.ord + 1} · {last.id}"
+            assert dialog.windowTitle() == labels[1]
+            assert idx.data() == f"{card_name} · c{last.ord + 1} · {last.id}"
             QTest.mouseClick(listing.viewport(), left, pos=listing.visualRect(idx).center())
             assert ok.isEnabled()
             if switch:
@@ -150,13 +153,15 @@ def check(browser, single, multi, *, screenshot=None):
     link = popup(last, 1)
     assert f" · c{last.ord + 1}]" in link
     popup(last, 1, switch=first)
-    popup(only, 0)
-    popup(only, 1)
+    assert popup(only, 0).startswith("[笔记 " if zh else "[Note ")
+    assert popup(only, 1).startswith("[卡片 " if zh else "[Card ")
     assert popup(last, 1) == link
     top = browser.markdown_links
     top.aboutToShow.emit()
-    assert top.defaultAction().text() == "复制笔记链接（默认）"
-    assert top.actions()[-1].text().startswith("当前卡片")
+    assert top.defaultAction().text() == (
+        "复制笔记链接（默认）" if zh else "Copy Note Link (default)"
+    )
+    assert top.actions()[-1].text().startswith("当前卡片" if zh else "Current Card")
     top.actions()[2].trigger()
     assert clipboard.text() == copy_text(multi, first)
     print("PASS card mode, sibling IDs, repeated menus, row changes, top bar, empty and multi")

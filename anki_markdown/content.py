@@ -11,9 +11,23 @@ from bs4 import BeautifulSoup
 
 from .clozes import without_clozes
 from .engine import FIELDS, MODEL, _decode, _encode
+from .i18n import tr
 
-REQUIRED = "Content 需要题面。请填写文字、有效挖空、公式或图片。"
-RETAINED = "Content 为空，不会用空值覆盖原题。可继续输入，其他字段照常保存。"
+
+def required_message():
+    return tr(
+        "Enter a question in Content using text, a cloze, a formula or an image.",
+        "Content 需要题面。请填写文字、有效挖空、公式或图片。",
+    )
+
+
+def retained_message():
+    return tr(
+        "Content is empty. The previous question is kept while other fields are saved.",
+        "Content 为空，不会用空值覆盖原题。可继续输入，其他字段照常保存。",
+    )
+
+
 _HIDDEN = re.compile(
     r"(?:^|;)(?:display:none|visibility:(?:hidden|collapse)|opacity:0(?:\.0+)?|"
     r"font-size:0(?:px|em|rem|%)?|color:transparent)(?:!important)?(?:;|$)"
@@ -65,7 +79,7 @@ def has_question(value: str) -> bool:
 
 def can_add(problem, note):
     if problem is None and applies(note) and not has_question(note["Content"]):
-        return REQUIRED
+        return required_message()
     return problem
 
 

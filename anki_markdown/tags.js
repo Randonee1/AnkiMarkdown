@@ -3,6 +3,7 @@
     const row = document.querySelector(".md-sheet > .tags[data-md-tags]");
     if (!row || row.dataset.bound) return;
     row.dataset.bound = "1";
+    const tr = (en, zh) => row.dataset.lang === "zh" ? zh : en;
     const delay = Number(row.dataset.delay);
     const active = delay > 0 && typeof pycmd === "function";
     const keys = [...row.querySelectorAll("kbd")];
@@ -43,8 +44,8 @@
             if (active) {
                 part.tabIndex = 0;
                 part.setAttribute("role", "button");
-                part.setAttribute("aria-label", "搜索标签 " + parts.slice(0, level + 1).join("::"));
-                part.title = path + "\n单击搜索全部 · 双击限本牌组及子牌组 · 右键复制完整路径";
+                part.setAttribute("aria-label", tr("Search tag ", "搜索标签 ") + parts.slice(0, level + 1).join("::"));
+                part.title = path + "\n" + tr("Click to search all decks · Double-click for this deck and subdecks · Right-click to copy the full path", "单击搜索全部 · 双击限本牌组及子牌组 · 右键复制完整路径");
             }
             key.append(part);
         }

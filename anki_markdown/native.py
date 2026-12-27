@@ -19,9 +19,10 @@ from aqt.utils import tooltip
 
 from . import navigation
 from .clozes import checks, command
-from .content import RETAINED, SaveState, applies, can_add, has_question
+from .content import SaveState, applies, can_add, has_question, retained_message
 from .engine import ADDON_MODEL, BASIC, FIELDS, MODEL, VISIBLE, Draft, numbers
 from .examples import EXAMPLES
+from .i18n import chinese
 
 HERE = Path(__file__).parent
 SCRIPT = (HERE / "native.js").read_text()
@@ -144,10 +145,10 @@ class Session:
         editor = self.editor
         if self.retained != retained:
             self.retained = retained
-            message = RETAINED if retained else ""
+            message = retained_message() if retained else ""
             editor.web.eval(f"window.ankiMD?.contentStatus({self.token},{json.dumps(message)})")
             if retained:
-                tooltip(RETAINED, parent=editor.mw, period=3600)
+                tooltip(message, parent=editor.mw, period=3600)
 
     def for_editor(self, key):
         value = self.draft.note[key]
@@ -309,6 +310,7 @@ def will_load(js, note, editor, *, settings=None):
     indent = options["indent_width"]
     config = {
         "token": session.token,
+        "chinese": chinese(),
         "names": list(VISIBLE),
         "plain": [bool(field.get("plainText")) for field in model["flds"][: len(VISIBLE)]],
         "sources": [session.draft.sources[name] for name in VISIBLE],

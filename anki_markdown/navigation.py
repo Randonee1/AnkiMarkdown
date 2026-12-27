@@ -12,7 +12,8 @@ from bs4 import BeautifulSoup
 
 from . import math_cloze, note_preview, tags
 from .engine import BASIC, TITLE
-from .links import URI, destination, fallback, rewrite_html, source_link
+from .i18n import chinese, tr
+from .links import URI, destination, rewrite_html, source_link
 
 SCRIPT = Path(__file__).with_name("links.js").read_text()
 
@@ -28,9 +29,14 @@ def copy_text(note, card=None):
     if not title or re.search(
         r"\{\{|\}\}|\[sound:|[cn]idd\d|<[^>]*\bhidden\b", title, re.IGNORECASE
     ):
-        label = fallback(uri)
-    else:
-        label = " ".join(BeautifulSoup(title, "html.parser").get_text().split()) or fallback(uri)
+        title = ""
+    label = " ".join(BeautifulSoup(title, "html.parser").get_text().split())
+    if not label:
+        label = (
+            tr(f"Card {card.id}", f"卡片 {card.id}")
+            if card
+            else tr(f"Note {note.id}", f"笔记 {note.id}")
+        )
     if card and note.note_type()["type"] == 1 and not note.fields[0].endswith(BASIC):
         label += f" · c{card.ord + 1}"
     return source_link(label, uri)
@@ -44,7 +50,7 @@ def selected_row(browser):
 
 
 def card_label(note, card, current_id=None):
-    name = "当前卡片" if card.id == current_id else "卡片"
+    name = tr("Current Card", "当前卡片") if card.id == current_id else tr("Card", "卡片")
     if note.note_type()["type"] == 1 and not note.fields[0].endswith(BASIC):
         name += f" · c{card.ord + 1}"
     return f"{name} · {card.id}"
@@ -58,13 +64,13 @@ def choose_card(browser, note):
         return None
     choices = {card_label(note, card): card.id for card in cards}
     dialog = QInputDialog(browser)
-    dialog.setWindowTitle("复制卡片链接")
-    dialog.setLabelText("这条笔记有多张卡片，请选择一张")
+    dialog.setWindowTitle(tr("Copy Card Link", "复制卡片链接"))
+    dialog.setLabelText(tr("Choose a card from this note.", "这条笔记有多张卡片，请选择一张"))
     # List mode leaves Copy disabled until the user selects a card.
     dialog.setOption(QInputDialog.InputDialogOption.UseListViewForComboBoxItems)
     dialog.setComboBoxItems(list(choices))
-    dialog.setOkButtonText("复制")
-    dialog.setCancelButtonText("取消")
+    dialog.setOkButtonText(tr("Copy", "复制"))
+    dialog.setCancelButtonText(tr("Cancel", "取消"))
     try:
         if dialog.exec():
             return choices.get(dialog.textValue())
@@ -88,20 +94,27 @@ def copy_link(browser, row, *, as_card=False, card_id=None):
         if card and card.nid != nid:
             return
         QApplication.clipboard().setText(copy_text(note, card))
-        tooltip("已复制 Markdown 链接", parent=browser)
+        tooltip(tr("Markdown link copied.", "已复制 Markdown 链接"), parent=browser)
     except NotFoundError:
-        tooltip("目标已更改，请刷新后重试。", parent=browser)
+        tooltip(
+            tr("The target changed. Refresh and try again.", "目标已更改，请刷新后重试。"),
+            parent=browser,
+        )
 
 
 def populate(browser, menu):
     menu.clear()
     row = selected_row(browser)
     if not row:
-        menu.addAction("请先选中一行").setEnabled(False)
+        menu.addAction(tr("Select one row first.", "请先选中一行")).setEnabled(False)
         return
     nid, current_id = row
     note = browser.col.get_note(nid)
-    menu.setDefaultAction(menu.addAction("复制笔记链接（默认）", lambda: copy_link(browser, row)))
+    menu.setDefaultAction(
+        menu.addAction(
+            tr("Copy Note Link (default)", "复制笔记链接（默认）"), lambda: copy_link(browser, row)
+        )
+    )
     menu.addSeparator()
     for card in sorted(note.cards(), key=lambda item: item.ord):
         menu.addAction(
@@ -113,7 +126,7 @@ def populate(browser, menu):
 def add_menu(browser):
     if hasattr(browser, "markdown_links"):
         return
-    menu = browser.form.menu_Notes.addMenu("复制 AnkiMarkdown 链接")
+    menu = browser.form.menu_Notes.addMenu(tr("Copy AnkiMarkdown Link", "复制 AnkiMarkdown 链接"))
     menu.aboutToShow.connect(lambda: populate(browser, menu))
     browser.markdown_links = menu
 
@@ -133,7 +146,10 @@ def context_menu(browser, menu):
     row = selected_row(browser)
     if (actions := menu.actions()) and not actions[-1].isSeparator():
         menu.addSeparator()
-    for label, as_card in (("复制笔记链接", False), ("复制卡片链接", True)):
+    for label, as_card in (
+        (tr("Copy Note Link", "复制笔记链接"), False),
+        (tr("Copy Card Link", "复制卡片链接"), True),
+    ):
         action = QAction(label, menu)
         action.setEnabled(row is not None)
         action.triggered.connect(
@@ -156,19 +172,34 @@ def open_reference(handled, msg, context=None):
         command, _, target = msg.partition(":")
         uri = destination(target)
         if not uri:
-            tooltip("Anki 链接格式无效", parent=mw)
+            tooltip(tr("Invalid Anki link.", "Anki 链接格式无效"), parent=mw)
             return True, None
         kind, identifier = URI.fullmatch(uri).groups()
         is_card = kind == "card"
-        table, key, name = ("cards", "cid", "卡片") if is_card else ("notes", "nid", "笔记")
+        table, key, name = (
+            ("cards", "cid", tr("Card", "卡片"))
+            if is_card
+            else ("notes", "nid", tr("Note", "笔记"))
+        )
         if not mw.col or not mw.col.db.scalar(f"select 1 from {table} where id=?", int(identifier)):
-            tooltip(f"当前收藏库中找不到这条{name}，可能已被删除。", parent=mw)
+            tooltip(
+                tr(
+                    f"{name} not found in this collection. It may have been deleted.",
+                    f"当前收藏库中找不到这条{name}，可能已被删除。",
+                ),
+                parent=mw,
+            )
             return True, None
         if not is_card and command == "md-ref":
             try:
                 note_preview.show_note(mw, int(identifier))
             except NotFoundError:
-                tooltip("笔记已删除，请刷新后重试。", parent=mw)
+                tooltip(
+                    tr(
+                        "The note was deleted. Refresh and try again.", "笔记已删除，请刷新后重试。"
+                    ),
+                    parent=mw,
+                )
             return True, None
         browser = browse(f"{key}:{identifier}")
         # In notes mode Anki displays the *first* sibling even after a cid query.
@@ -261,14 +292,37 @@ def tag_command(handled, msg, context):
             tag_focus(web, True)
         elif action == "copy":
             QApplication.clipboard().setText(path)
-            tooltip("已复制完整标签路径", parent=aqt.mw)
+            tooltip(tr("Full tag path copied.", "已复制完整标签路径"), parent=aqt.mw)
         elif query := tags.search(card, path, action == "deck"):
             browse(query)
         else:
-            tooltip("请先保存这张卡片，再按所属牌组搜索", parent=aqt.mw)
+            tooltip(
+                tr(
+                    "Save the card before searching its deck.", "请先保存这张卡片，再按所属牌组搜索"
+                ),
+                parent=aqt.mw,
+            )
     except NotFoundError:
-        tooltip("卡片已更改，请刷新预览", parent=aqt.mw)
+        tooltip(
+            tr("The card changed. Refresh the preview.", "卡片已更改，请刷新预览"), parent=aqt.mw
+        )
     return done
+
+
+# Translate only the known labels on a rendered answer. The template and all
+# fields stay byte-identical across languages, including custom field contents.
+_ENGLISH_LABELS = """<script>
+(() => {
+    const more = document.querySelector('.md-sheet[data-side="back"] > .more');
+    if (!more) return;
+    for (const [kind, zh, en] of [
+        ["extra", "补充", "Extra"], ["aid", "记忆", "Memory Aid"], ["ref", "相关", "Reference"]
+    ]) {
+        const label = more.querySelector(":scope > .row." + kind + " > .label");
+        if (label && !label.children.length && label.textContent === zh) label.textContent = en;
+    }
+})();
+</script>"""
 
 
 def prepare_face(text, card, kind):
@@ -290,6 +344,8 @@ def prepare_face(text, card, kind):
             interval=QApplication.doubleClickInterval(),
             preview=kind == "notePreview",
         )
+        if not chinese() and tags.BACK in text and tags.managed(card, True):
+            text += _ENGLISH_LABELS
     # Old installed note types may still have their original card.js. Avoid
     # requiring a template rewrite or an account change just to follow a link.
     if "md-browse:" not in text:

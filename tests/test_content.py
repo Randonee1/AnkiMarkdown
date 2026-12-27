@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 from anki.collection import Collection
 
-from anki_markdown.content import REQUIRED, SaveState, applies, can_add, has_question
+from anki_markdown.content import SaveState, applies, can_add, has_question, required_message
 from anki_markdown.engine import BASIC, MODEL, Draft
 from anki_markdown.templates import new_model
 
@@ -49,7 +49,7 @@ class TestContent(unittest.TestCase):
             with self.subTest(html=html):
                 self.assertFalse(has_question(html))
                 self.note["Content"] = html
-                self.assertEqual(can_add(None, self.note), REQUIRED)
+                self.assertEqual(can_add(None, self.note), required_message())
                 self.assertEqual(can_add("prior", self.note), "prior")
 
     def test_ordinary_cloze_media_math(self):

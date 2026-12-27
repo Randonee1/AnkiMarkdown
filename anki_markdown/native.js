@@ -91,6 +91,7 @@ function createMarkdown(css, enhanceSource, look, format) {
     });
 
     function addSource(session, index, field, container) {
+        const tr = (en, zh) => session.chinese ? zh : en;
         const name = session.names[index];
         const store = field.editingArea.content;
         const html = container.querySelector(".plain-text-input");
@@ -114,7 +115,7 @@ function createMarkdown(css, enhanceSource, look, format) {
         const warning = document.createElement("div");
         warning.className = "workspace-md-warning";
         warning.setAttribute("role", "status");
-        const restore = button("还原 HTML", "恢复本次 Markdown 编辑前的内容和样式", () => {
+        const restore = button(tr("Restore HTML", "还原 HTML"), tr("Restore the content and formatting from before this Markdown edit", "恢复本次 Markdown 编辑前的内容和样式"), () => {
             if (original !== null) replace(0, area.value.length, original);
         });
         const error = document.createElement("div");
@@ -133,7 +134,7 @@ function createMarkdown(css, enhanceSource, look, format) {
             const seq = revision;
             checkTimer = setTimeout(() => session.send(["check", index], messages => {
                 if (!messages || seq !== revision || panel.hidden) return;
-                issues.textContent = messages.join("。");
+                issues.textContent = messages.join(tr(" · ", "。"));
                 issues.hidden = !messages.length;
             }), 420);
         }
@@ -146,15 +147,15 @@ function createMarkdown(css, enhanceSource, look, format) {
             restore.hidden = panel.hidden || original === null || area.value === original;
             warning.hidden = original === null || empty;
             warning.textContent = warning.hidden ? "" : restore.hidden
-                ? "此字段含自定义 HTML，编辑 Markdown 可能改变样式。"
-                : "已重新渲染。切换笔记前可还原原始格式。";
+                ? tr("This field contains custom HTML. Editing Markdown may change its formatting.", "此字段含自定义 HTML，编辑 Markdown 可能改变样式。")
+                : tr("Rendered again. You can restore the original formatting before switching notes.", "已重新渲染。切换笔记前可还原原始格式。");
             error.hidden = true;
         }
         updateControls();
         panel.append(warning, error, issues, area);
         const key = shortcuts.find(({action}) => action === "toggle_markdown");
         const shortcut = key ? " (" + key.text + ")" : "";
-        const toggle = button("MD", "打开/关闭 Markdown 编辑器" + shortcut, toggleMarkdown);
+        const toggle = button("MD", tr("Toggle Markdown editor", "打开/关闭 Markdown 编辑器") + shortcut, toggleMarkdown);
         toggle.className = "workspace-md-toggle";
         toggle.setAttribute("aria-pressed", "false");
         toggle.setAttribute("aria-controls", panel.id);
@@ -334,7 +335,7 @@ function createMarkdown(css, enhanceSource, look, format) {
             const input = document.createElement("input");
             input.type = "text";
             input.value = value;
-            label.append("挖空提示", input, "回车保存，留空删除，Esc 取消");
+            label.append(tr("Cloze hint", "挖空提示"), input, tr("Enter to save, leave blank to remove, Esc to cancel", "回车保存，留空删除，Esc 取消"));
             prompt = label;
             sourceView.editor.before(label);
             input.addEventListener("keydown", event => {
@@ -418,7 +419,7 @@ function createMarkdown(css, enhanceSource, look, format) {
                         const separate = /^ {0,3}(?:`{3,}|~{3,})[ \t]*$/.test(line);
                         replace(start, end, (separate ? "\n" : "") + "![](<" + fileName + ">)");
                     } else {
-                        error.textContent = "无法粘贴图片，请使用富文本区";
+                        error.textContent = tr("Cannot paste this image. Use the rich-text editor.", "无法粘贴图片，请使用富文本区");
                         error.hidden = false;
                     }
                 });

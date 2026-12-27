@@ -35,7 +35,11 @@ def run(phase, base):
         pm.create("test")
         pm.load("test")
         pm.set_theme(Theme[os.environ.get("ANKIMARKDOWN_TEST_THEME", "DARK")])
-        pm.meta.update(defaultLang="zh_CN", firstRun=False, updates=False)
+        pm.meta.update(
+            defaultLang=os.environ.get("ANKIMARKDOWN_TEST_LANG", "en_US"),
+            firstRun=False,
+            updates=False,
+        )
         pm.profile.update(autoSync=False, syncMedia=False)
         pm.set_update_check(False)
         pm.set_check_for_addon_updates(False)
@@ -77,6 +81,10 @@ def run(phase, base):
         assert "<span" in render(f"```{language}\nanswer = 42\n```")
     print("Isolated dependencies OK")
     action = next(a for a in mw.form.menuTools.actions() if a.text().startswith("AnkiMarkdown"))
+    zh = os.environ.get("ANKIMARKDOWN_TEST_LANG", "en_US").startswith("zh")
+    assert action.text() == (
+        "AnkiMarkdown · 创建笔记类型" if zh else "AnkiMarkdown · Create Note Type"
+    )
     action.trigger()
     wait(600)
     mid = col.models.id_for_name("AnkiMarkdown")
@@ -189,6 +197,8 @@ def run(phase, base):
         """
     )
     assert js("mode()") == [True, False, False]
+    assert js("md.title").startswith("打开/关闭" if zh else "Toggle Markdown editor")
+    assert js("restore.textContent") == ("还原 HTML" if zh else "Restore HTML")
     pointer("md", click=True)
     assert js("mode()") == [True, True, False]
     assert js("document.activeElement === area && pane.contains(area)")
@@ -404,10 +414,10 @@ def run(phase, base):
     assert js("area.value.endsWith('乙::新}}')")
     type_text("{{c1::漏掉结尾")
     wait(500)
-    assert js("pane.innerText.includes('未闭合')"), js("pane.innerText")
+    assert ("未闭合" if zh else "Unclosed") in js("pane.innerText")
     type_text("![](missing-picture.jpg)")
     wait(500)
-    assert js("pane.innerText.includes('找不到本地图片')")
+    assert ("找不到本地图片" if zh else "Local image not found") in js("pane.innerText")
     from bs4 import BeautifulSoup
 
     def verify_cloze(expected):
@@ -505,6 +515,7 @@ def run(phase, base):
     type_text("苹 🍎 苹")
     js("area.setSelectionRange(0,1)")
     key(Qt.Key.Key_F, ctrl)
+    assert js("document.activeElement.placeholder") == ("查找" if zh else "Find")
     assert js("document.activeElement.value") == "苹", js(
         "document.activeElement.outerHTML.slice(0,120)"
     )
@@ -576,7 +587,9 @@ def run(phase, base):
     key(Qt.Key.Key_G, ctrl | shift)
     wait(860)
     assert js("src.value") == "{{c1::甲}} 和 {{c1::乙}}"
-    assert js("document.querySelector('.workspace-source').innerText.includes('c2 可能留下空卡')")
+    assert ("c2 可能留下空卡" if zh else "c2 may leave empty cards") in js(
+        "document.querySelector('.workspace-source').innerText"
+    )
     saved = col.get_note(grouped.id)
     assert Draft(saved).sources["Content"] == js("src.value")
     assert saved.card_ids() == cards

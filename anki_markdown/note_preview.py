@@ -11,6 +11,7 @@ from aqt.webview import AnkiWebView, AnkiWebViewKind
 
 from .content import has_question, snapshot
 from .engine import FIELDS, TITLE, VISIBLE, without_clozes
+from .i18n import tr
 from .templates import SLOT
 
 windows = {}
@@ -71,7 +72,7 @@ class NotePreview(QDialog):
     def __init__(self, mw, note):
         super().__init__(None, Qt.WindowType.Window)
         self.nid = note.id
-        self.setWindowTitle("笔记预览 · 只读")
+        self.setWindowTitle(tr("Note Preview \u00b7 Read Only", "笔记预览 · 只读"))
         self.resize(760, 740)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         disable_help_button(self)

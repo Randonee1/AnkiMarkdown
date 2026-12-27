@@ -7,6 +7,7 @@ from pathlib import Path
 from anki.collection import SearchNode
 
 from .engine import ADDON_MODEL, FIELDS, MODEL
+from .i18n import chinese
 from .templates import RAW, SLOT
 
 HERE = Path(__file__).parent
@@ -73,7 +74,11 @@ def prepare(text, card, *, enabled, interval, preview=False):
     key = f"{card.id}:{card.ord}:{side}"
     delay = interval if enabled else 0
     # A placeholder anchor keeps the historical media script from rebuilding this row.
-    row = f'<div class="tags" data-md-tags="{key}" data-delay="{delay}"><a>{labels}</a></div>'
+    language = "zh" if chinese() else "en"
+    row = (
+        f'<div class="tags" data-md-tags="{key}" data-delay="{delay}" data-lang="{language}">'
+        f"<a>{labels}</a></div>"
+    )
     return before + start + row + rest + f"<style>{STYLE}</style><script>{SCRIPT}</script>"
 
 

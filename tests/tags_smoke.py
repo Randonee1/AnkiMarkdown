@@ -194,7 +194,10 @@ def run(phase, base):
         v,
         "document.querySelector('.md-sheet').scrollWidth<=document.querySelector('.md-sheet').clientWidth+1",
     )
+    zh = os.environ.get("ANKIMARKDOWN_TEST_LANG", "en_US").startswith("zh")
     assert js(v, mid + ".title").startswith(PATH)
+    assert ("双击" if zh else "Double-click") in js(v, mid + ".title")
+    assert js(v, mid + ".getAttribute('aria-label')").startswith("搜索标签" if zh else "Search tag")
     assert js(v, "document.querySelector('.text a[href^=https]').getAttribute('href')").startswith(
         "https://example.invalid"
     )
@@ -302,6 +305,9 @@ def run(phase, base):
         QTest.keyClick(web.focusProxy(), Qt.Key.Key_Space)
         wait(delay + 470)
         assert reviewer.state == "answer" and not calls.called
+        assert js(web, "document.querySelector('.ref > .label').textContent") == (
+            "相关" if zh else "Reference"
+        )
         keyboard(web, mid, Qt.Key.Key_Return)
         results(full | {sibling})
         assert reviewer.state == "answer"

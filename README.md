@@ -8,11 +8,11 @@ Write Markdown in Anki Desktop's **Add** and **Browse** windows. Each supported 
 
 ## Install and make your first card
 
-Use **Anki Desktop 26.11** with its default Qt editor. This is the version tested on Linux. The add-on declares 26.11 as the minimum and depends on the editor's internal structure. Newer versions need testing. The experimental editor opened with Shift is unsupported. The add-on's menus, messages and some card labels are in Chinese, even with Anki set to English.
+Use **Anki Desktop 26.11** with its default Qt editor. This is the version tested on Linux. The add-on declares 26.11 as the minimum and depends on the editor's internal structure. Newer versions need testing. The experimental editor opened with Shift is unsupported. Menus, editor controls and messages follow Anki's language. Chinese locales use Chinese and all other locales use English. Changing the interface language does not rewrite notes or templates.
 
 1. Start with a fresh Anki profile or back up your existing collection before trying the preview. Get the matching `.ankiaddon` file. Installing the package requires no separate Python environment, custom template, media script or other add-on.
 2. In **Tools → Add-ons**, choose **Install from file**, select the package and confirm. Check that **AnkiMarkdown** is enabled, then quit and restart Anki. Installing an update uses the same package ID. Startup does not migrate notes or change sync settings.
-3. Open **Tools** and choose the command beginning with **AnkiMarkdown ·** to create the note type in this collection. Run it once per collection. It leaves an existing type of that name untouched, even if the fields differ.
+3. Open **Tools** and choose **AnkiMarkdown · Create Note Type** to create the note type in this collection. Run it once per collection. It leaves an existing type of that name untouched, even if the fields differ.
 4. Choose **Add**, select the **AnkiMarkdown** note type and pick a deck. Click **MD** beside **Content** and enter the following question.
 
    ```markdown
@@ -183,9 +183,10 @@ After `uv sync --locked`, run these commands from the project root. Run the scri
 uv run --locked python -m unittest discover -s tests -v
 uv run --locked python tests/installed_smoke.py
 uv run --locked python tests/browser_links_smoke.py
-ANKIMARKDOWN_TEST_THEME=LIGHT uv run --locked python tests/installed_smoke.py
+ANKIMARKDOWN_TEST_LANG=zh_CN uv run --locked python tests/browser_links_smoke.py
+ANKIMARKDOWN_TEST_LANG=zh_CN ANKIMARKDOWN_TEST_THEME=LIGHT uv run --locked python tests/installed_smoke.py
 uv run --locked python tests/tags_smoke.py
-ANKIMARKDOWN_TEST_THEME=LIGHT uv run --locked python tests/tags_smoke.py
+ANKIMARKDOWN_TEST_LANG=zh_CN ANKIMARKDOWN_TEST_THEME=LIGHT uv run --locked python tests/tags_smoke.py
 ```
 
-The unit tests create temporary collections. The Qt scripts use offscreen windows, temporary profiles and synthetic notes. They install the package through Anki, restart, then exercise the editor, browser, previews and reviewer. The two theme overrides use POSIX shell syntax. [Test coverage](docs/research.md#test-coverage) describes the checks and limitations. Mobile review, Windows, macOS and combinations with other add-ons remain unverified.
+The unit tests create temporary collections. The Qt scripts use offscreen windows, temporary profiles and synthetic notes. They install the package through Anki, restart, then exercise the editor, browser, previews and reviewer. The default profile uses English and the dark theme. The overrides for Chinese and the light theme use POSIX shell syntax. [Test coverage](docs/research.md#test-coverage) describes the checks and limitations. Mobile review, Windows, macOS and combinations with other add-ons remain unverified.

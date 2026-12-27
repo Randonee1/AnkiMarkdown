@@ -9,6 +9,8 @@ from pathlib import PurePath
 
 from bs4 import BeautifulSoup
 
+from .i18n import tr
+
 MATH = re.compile(
     r"\\\((.+?)\\\)|\\\[(.+?)\\\]|\$\$(.+?)\$\$|\$(?![\s$])([^\n$]*?\S)\$(?!\d)", re.DOTALL
 )
@@ -134,7 +136,7 @@ def smart_wrap(text, start, stop, ordinal, codes):
         if code.stop <= start or stop <= code.start:
             continue
         if not code.closed:
-            return {"error": "请先补全代码围栏。"}
+            return {"error": tr("Close the code fence first.", "请先补全代码围栏。")}
         if start <= code.inner and stop >= code.end and start != stop:
             # Selecting the whole body, with or without its fences, is equivalent.
             start, stop = min(start, code.start), max(stop, code.stop)
@@ -145,7 +147,12 @@ def smart_wrap(text, start, stop, ordinal, codes):
             payload = re.sub(r"\}(?=\}|$)", r"\\}", payload)
             break
         elif code.start < start < code.stop or code.start < stop < code.stop:
-            return {"error": "请在代码内部选择内容，或选中完整代码块。"}
+            return {
+                "error": tr(
+                    "Select text inside the code or the entire code block.",
+                    "请在代码内部选择内容，或选中完整代码块。",
+                )
+            }
         if code.block:
             pad = "\n\n"
     else:
@@ -184,26 +191,46 @@ def command(text, start, stop, action, hint=None):
     selected = targets(spans, start, stop)
     if action in ("new", "reuse"):
         if any(s.start < p < s.body or s.end < p < s.stop for s in spans for p in (start, stop)):
-            return {"error": "选区包含部分挖空标记，请调整选区。"}
+            return {
+                "error": tr(
+                    "Adjust the selection to include complete cloze markers.",
+                    "选区包含部分挖空标记，请调整选区。",
+                )
+            }
         ids = [int(n) for s in spans + pending for n in s.ids.split(",") if len(n) < 6]
         number = max(ids, default=0) + (action == "new")
         return smart_wrap(text, start, stop, max(1, number), codes)
     if action == "all":
         selected = spans
     if not selected:
-        return {"error": "请将光标放到挖空内，或选中完整的挖空。"}
+        return {
+            "error": tr(
+                "Place the cursor inside a cloze or select a whole cloze.",
+                "请将光标放到挖空内，或选中完整的挖空。",
+            )
+        }
     first = selected[0]
     if action == "hint":
         if len(selected) > 1:
-            return {"error": "每次只能编辑一个挖空的提示。"}
+            return {"error": tr("Edit one cloze hint at a time.", "每次只能编辑一个挖空的提示。")}
         if hint is None:
             return {"hint": first.label(text)}
         if any(token in hint for token in ("{{", "}}", "::", "\n", "\r")):
-            return {"error": "提示中不能包含挖空分隔符或换行。"}
+            return {
+                "error": tr(
+                    "Hints cannot contain cloze separators or line breaks.",
+                    "提示中不能包含挖空分隔符或换行。",
+                )
+            }
         return {"start": first.end, "stop": first.stop - 2, "text": "::" + hint if hint else ""}
     if action == "group":
         if len(selected) < 2 or any(a.stop > b.start for a, b in itertools.pairwise(selected)):
-            return {"error": "请选择至少两个互不嵌套的完整挖空。"}
+            return {
+                "error": tr(
+                    "Select at least two complete, non-nested clozes.",
+                    "请选择至少两个互不嵌套的完整挖空。",
+                )
+            }
         value = splice(text, [(s.start + 3, s.body - 2, first.ids) for s in selected[1:]])
     elif action in ("local", "all"):
         value = unwrapped(text, selected)
@@ -224,13 +251,13 @@ def checks(text, markup, content, previous, current, media):
     issues = []
     codes = list(code_ranges(text))
     if any(not code.closed for code in codes):
-        issues.append("代码围栏未闭合")
+        issues.append(tr("Unclosed code fence", "代码围栏未闭合"))
     if content:
         spans, pending = parse(text, codes)
         if pending:
-            issues.append("挖空标记未闭合")
+            issues.append(tr("Unclosed cloze marker", "挖空标记未闭合"))
         if any(s.body == s.end for s in spans):
-            issues.append("存在空白挖空")
+            issues.append(tr("Empty cloze answer", "存在空白挖空"))
         if any(
             s.hint is not None
             and (
@@ -239,14 +266,29 @@ def checks(text, markup, content, previous, current, media):
             )
             for s in spans
         ):
-            issues.append("代码中的 :: 可能被当成提示，请用行内代码或智能挖空")
+            issues.append(
+                tr(
+                    "Anki may read :: in code as a hint. Use inline code or the cloze shortcut.",
+                    "代码中的 :: 可能被当成提示，请用行内代码或智能挖空",
+                )
+            )
         expected = {int(n) for item in spans for n in item.ids.split(",") if len(n) < 6}
         if expected - current or any(len(n) > 5 for s in spans for n in s.ids.split(",")):
-            issues.append("有挖空编号未被 Anki 识别，请检查编号和代码围栏")
+            issues.append(
+                tr(
+                    "Anki did not recognize a cloze number. Check the numbers and code fences.",
+                    "有挖空编号未被 Anki 识别，请检查编号和代码围栏",
+                )
+            )
         removed = previous - (current or {1})
         if removed:
             labels = "、".join(f"c{i}" for i in sorted(removed))
-            issues.append(f"{labels} 可能留下空卡，请在「工具 → 空卡片」中检查")
+            issues.append(
+                tr(
+                    f"{labels} may leave empty cards. Check Tools → Empty Cards.",
+                    f"{labels} 可能留下空卡，请在「工具 → 空卡片」中检查",
+                )
+            )
     if "<img" in markup.lower():
         for img in BeautifulSoup(markup, "html.parser").find_all("img", src=True):
             name = img["src"]
@@ -256,6 +298,6 @@ def checks(text, markup, content, previous, current, media):
                 and not re.search(r"[:/\\\x00]", name)
                 and not media.have(name)
             ):
-                issues.append("找不到本地图片 " + name[:100])
+                issues.append(tr("Local image not found: ", "找不到本地图片 ") + name[:100])
                 break
     return issues
