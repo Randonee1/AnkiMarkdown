@@ -1,9 +1,36 @@
 {
+  "clickable_tags": true,
   "open_markdown": [],
   "continue_lists": true,
   "source_highlight": true,
   "auto_pairs": true,
   "code_indent": true,
   "indent_width": 4,
-  "toggle_shortcut": true
+  "shortcuts": {
+    "bold": "Ctrl+B",
+    "italic": "Ctrl+I",
+    "underline": "Ctrl+U",
+    "strike": "Alt+Shift+5",
+    "code": ["Ctrl+/", "Ctrl+Shift+`"],
+    "link": "Ctrl+K",
+    "paragraph": "Ctrl+0",
+    "heading_1": "Ctrl+1",
+    "heading_2": "Ctrl+2",
+    "heading_3": "Ctrl+3",
+    "heading_4": "Ctrl+4",
+    "heading_5": "Ctrl+5",
+    "heading_6": "Ctrl+6",
+    "numbered_list": "Ctrl+Shift+[",
+    "bullet_list": "Ctrl+Shift+]",
+    "quote": "Ctrl+Shift+.",
+    "code_block": "Ctrl+Shift+K",
+    "math_block": "Ctrl+Shift+M",
+    "cloze_new": "Ctrl+Shift+C",
+    "cloze_reuse": "Ctrl+Alt+Shift+C",
+    "cloze_hint": "Ctrl+Shift+H",
+    "cloze_group": "Ctrl+Shift+G",
+    "cloze_local": "Ctrl+Shift+U",
+    "cloze_all": "Ctrl+Alt+U",
+    "toggle_markdown": "Ctrl+Alt+M"
+  }
 }

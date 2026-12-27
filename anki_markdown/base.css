@@ -1,14 +1,14 @@
 .card {
   --ink2: var(--fg-subtle, #5c5c5c); --soft: var(--canvas-inset, #f4f4f4);
   --hair: var(--border, #dedede); --line2: var(--border-strong, #999);
-  --answer: var(--fg-link, currentColor); --keyword: #7144bb; --literal: #107052;
+  --answer: var(--fg-link, currentColor); --kw: #7144bb; --str: #107052;
   font: 19px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   text-align: left; background: var(--canvas, white); color: var(--fg, #222); overflow-wrap: anywhere;
 }
 .card.nightMode, .nightMode .card, .card.night_mode {
   --ink2: var(--fg-subtle, #bcbcbc); --soft: var(--canvas-inset, #252525);
   --hair: var(--border, #484848); --line2: var(--border-strong, #777);
-  --keyword: #c6a5ff; --literal: #89d7b9;
+  --kw: #c6a5ff; --str: #89d7b9;
   background: var(--canvas, #2c2c2c); color: var(--fg, #fcfcfc);
 }
 .sheet { max-width: 44em; margin: auto; padding: 1.45em; }
@@ -18,7 +18,4 @@
 .sheet a,.sheet .cloze {color:var(--answer);}
 .sheet .cloze {font-weight:650;}
 .sheet code,.sheet pre {font: .93em/1.55 ui-monospace, Menlo, Consolas, monospace;}
-.sheet .md-code :is(.k,.kt,.kc,.kn,.kd) {color:var(--keyword);}
-.sheet .md-code :is(.s,.s1,.s2,.mi,.mf) {color:var(--literal);}
-.sheet .md-code :is(.c,.c1,.cm) {color:var(--ink2);font-style:italic;}
 .sheet table {border-collapse:collapse;}

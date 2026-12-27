@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 from string import Template
+from typing import ClassVar
 
 from aqt.qt import (
     QApplication,
@@ -13,6 +14,7 @@ from aqt.qt import (
     QButtonGroup,
     QColor,
     QComboBox,
+    QEvent,
     QFont,
     QFrame,
     QHBoxLayout,
@@ -31,6 +33,8 @@ from aqt.theme import theme_manager
 from aqt.webview import AnkiWebView, AnkiWebViewKind
 
 from .engine import numbers
+from .native import FORMAT, SourceShortcuts, shortcuts
+from .navigation import prepare_face
 
 
 def palette():
@@ -111,6 +115,50 @@ class SourceEdit(QPlainTextEdit):
         self.setMinimumHeight(72 if name != "Content" else 195)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
 
+    # Use the same JS formatter as the native source area. Ctrl+E is the
+    # original split-editor alias. Browser actions outside a field stay native.
+    formats: ClassVar = {
+        frozenset(key.lower().split("+")): action
+        for action, keys in shortcuts({}).items()
+        if not action.startswith("cloze_") and action != "toggle_markdown"
+        for key in keys
+    }
+    formats[frozenset(("ctrl", "e"))] = "code"
+
+    def event(self, event):
+        if event.type() in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress):
+            action = self.formats.get(SourceShortcuts.chord(event))
+            if action:
+                event.accept()
+                if event.type() == QEvent.Type.KeyPress:
+                    self.format_selection(action)
+                return True
+        return super().event(event)
+
+    def format_selection(self, action, paste=None):
+        cursor = self.textCursor()
+        revision = self.document().revision()
+        draft = self.panel.draft
+        args = [action, self.toPlainText(), cursor.selectionStart(), cursor.selectionEnd(), paste]
+
+        def apply(edit):
+            if draft is not self.panel.draft or not self.hasFocus():
+                return
+            if self.document().revision() != revision or self.textCursor() != cursor:
+                return
+            if not edit:
+                if paste is not None:
+                    self.insertPlainText(paste)
+                return
+            cursor.setPosition(edit["from"])
+            cursor.setPosition(edit["to"], QTextCursor.MoveMode.KeepAnchor)
+            cursor.insertText(edit["text"])
+            cursor.setPosition(edit["start"])
+            cursor.setPosition(edit["stop"], QTextCursor.MoveMode.KeepAnchor)
+            self.setTextCursor(cursor)
+
+        self.panel.preview.web.evalWithCallback(f"({FORMAT})().run(...{json.dumps(args)})", apply)
+
     def focusInEvent(self, event):
         self.panel.active = self
         super().focusInEvent(event)
@@ -152,10 +200,17 @@ class SourceEdit(QPlainTextEdit):
             if source.imageData().save(buffer, "PNG"):
                 self.image_tag(self.panel.col.media.write_data("paste.png", bytes(buffer.data())))
                 return
+        if source.hasText() and re.search(
+            r"anki:|[cn]idd\d|://|mailto:", source.text(), re.IGNORECASE
+        ):
+            self.format_selection("paste", source.text())
+            return
         super().insertFromMimeData(source)
 
 
 class Preview(QFrame):
+    markdown_tag_preview = True
+
     def __init__(self, mw):
         super().__init__()
         self.mw = mw
@@ -225,6 +280,7 @@ class Preview(QFrame):
             self.card = self.note.ephemeral_card(ordinal)
             side = self.card.answer() if self.back.isChecked() else self.card.question()
             side = self.mw.prepare_card_text_for_display(side)
+            side = prepare_face(side, self.card, "preview")
         # No separate preview renderer. This is the reviewer HTML, CSS, JS, and MathJax.
         args = [side, classes] if self.back.isChecked() else [side, "", classes]
         func = "_showAnswer" if self.back.isChecked() else "_showQuestion"

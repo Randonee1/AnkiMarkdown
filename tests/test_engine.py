@@ -83,6 +83,98 @@ class TestMarkdown(unittest.TestCase):
         self.assertEqual(numbers(self.note), [1])
         self.assertIn('data-language="cpp"', self.note["Content"])
 
+    def test_blocks_of_the_older_addon(self):
+        """Syntax Highlighting for Code saved token classes, but not the language."""
+        legacy = (
+            '<table><tbody><tr><td><div class="highlight"><pre><span class="k">def</span> '
+            '<span class="nf">f</span><span class="p">():</span>\n    {{c1::<span class="k">return'
+            '</span> <span class="s2">"a"</span>}}\n</pre></div></td></tr></tbody></table>'
+        )
+        source = as_markdown("Content", legacy)
+        self.assertEqual(source, '```python\ndef f():\n    {{c1::return "a"}}\n```')
+        html = render(source)
+        self.assertIn('{{c1::<span class="k">return</span> <span class="s2">', html)
+        self.assertIn('<span class="k">def</span>', html)
+        self.assertEqual(as_markdown("Content", html), source)
+        plain = '<div class="highlight"><pre><span class="n">git</span> push\n</pre></div>'
+        self.assertEqual(as_markdown("Content", plain), "```\ngit push\n```")
+
+    def test_cloze_inside_a_token_and_with_a_hint(self):
+        source = "```cpp\nint x = {{c1::a\\::b(){\\}::提示}}; // {{c2::注}}释\n```"
+        html = render(source)
+        self.assertIn('<span class="kt">int</span>', html)
+        self.assertIn("::提示}}", html)
+        self.assertEqual(as_markdown("Content", html), source)
+        self.draft.change("Content", source)
+        self.assertEqual(numbers(self.note), [1, 2])
+        card = BeautifulSoup(self.note.ephemeral_card().answer(), "html.parser")
+        self.assertEqual(card.select_one("pre").get_text(), "int x = a::b(){}; // 注释")
+        front = BeautifulSoup(self.note.ephemeral_card().question(), "html.parser")
+        self.assertEqual(front.select_one("pre").get_text(), "int x = [提示]; // 注释")
+
+    def test_block_cloze_after_text(self):
+        source = "1. 撤销：\n   {{c1::\n\n   ```\n   git checkout .\n   ```\n\n   }}\n   完成"
+        self.draft.change("Content", source)
+        for side in ("question", "answer"):
+            page = getattr(self.note.ephemeral_card(), side)()
+            cloze = BeautifulSoup(page, "html.parser").select_one(".cloze")
+            self.assertFalse(cloze.find_parent("p"))
+        self.assertEqual(cloze.select_one("pre").get_text(), "git checkout .")
+        self.assertNotIn("完成", cloze.get_text())
+
+    def test_inline_code_of_older_notes(self):
+        self.assertEqual(
+            as_markdown("Extra", "<code>h</code><code>j</code>、<code>k&nbsp;</code>= 1"),
+            "`h` `j`、`k` = 1",
+        )
+        self.assertEqual(
+            as_markdown("Extra", "<code>int a;<br>int b;</code>"), "```\nint a;\nint b;\n```"
+        )
+
+    def test_underline_and_scripts(self):
+        legacy = "2<sup>48</sup> - 1，H<sub>0</sub>，<u>重点<b>内容</b></u>"
+        source = as_markdown("Extra", legacy)
+        self.assertEqual(source, "2<sup>48</sup> - 1，H<sub>0</sub>，<u>重点**内容**</u>")
+        expected = legacy.replace("<b>", "<strong>").replace("</b>", "</strong>")
+        self.assertEqual(render(source), f"<p>{expected}</p>")
+        literal = "写成 &lt;u&gt;x&lt;/u&gt; 或 <code>&lt;sup&gt;</code>"
+        self.assertEqual(render(as_markdown("Extra", literal)), f"<p>{literal}</p>")
+        for unsafe in ("<u>没有结束", '<u onclick="x">a</u>', "<b>a</b>"):
+            self.assertIn("&lt;", render(unsafe))
+        self.draft.change("Content", "<u>外 {{c1::内}}</u>")
+        self.assertEqual(numbers(self.note), [1])
+
+    def test_bold_next_to_chinese(self):
+        for source, bold in (
+            ("**重点：**后文", ["重点："]),
+            ("中**`x`**文", ["x"]),
+            ("『甲』**，**乙", ["，"]),
+            ("他说**“你好”**，然后**（笑）**走了", ["“你好”", "（笑）"]),
+            ("a **b** c", ["b"]),
+            ("** 不是加粗 ** 2 * 3", []),
+        ):
+            with self.subTest(source=source):
+                html = BeautifulSoup(render(source), "html.parser")
+                self.assertEqual([b.get_text() for b in html("strong")], bold)
+        self.assertEqual(render("snake_case_name"), "<p>snake_case_name</p>")
+
+    def test_nested_lists_of_older_editors(self):
+        legacy = "<ol><li>甲</li><ul><li>子</li></ul><li>乙</li></ol>"
+        self.assertEqual(as_markdown("Extra", legacy), "1. 甲\n   - 子\n2. 乙")
+        alone = "<ul><li>甲</li></ul><ol><ol><li>子</li></ol></ol>"
+        self.assertEqual(as_markdown("Extra", alone), "- 甲\n  1. 子")
+
+    def test_text_that_looks_like_markdown(self):
+        for text in ("1. 定义", "- 减", "# 井号", "&gt; 大于", "---", "+ 加"):
+            with self.subTest(text=text):
+                for legacy in (f"<div>{text}</div><div>后文</div>", f"前文<br>{text}<br>后文"):
+                    source = as_markdown("Extra", legacy)
+                    page = BeautifulSoup(render(source), "html.parser")
+                    wrong = page(["ol", "ul", "h1", "h2", "blockquote", "hr"])
+                    self.assertFalse(wrong, source)
+                    self.assertIn(BeautifulSoup(text, "html.parser").get_text(), page.get_text())
+                    self.assertEqual(as_markdown("Extra", render(source)), source)
+
     def test_preserve_sources_and_original_html(self):
         styled = '<div class="title">标题</div><span style="color:red">答案</span>'
         self.draft.change("Extra", "保留 __这种写法__")

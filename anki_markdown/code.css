@@ -1,0 +1,61 @@
+
+/* Anki Markdown code and spacing */
+.sheet pre.md-code {
+  box-sizing: border-box;
+  width: 100%;
+  margin: var(--gap) 0;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+.sheet pre.md-code > code {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  font: inherit;
+}
+.sheet pre.md-code :is(.k,.kd,.kn,.kt,.kc,.kr,.ow) { color: var(--kw); }
+.sheet pre.md-code :is(.s,.s1,.s2,.se,.mi,.mf,.mh) { color: var(--str); }
+.sheet pre.md-code :is(.c,.c1,.cm,.cp) { color: var(--ink3, var(--ink2)); }
+.sheet .cloze.mask pre.md-code { background-color: var(--soft) !important; }
+.sheet .cloze pre.md-code * { color: inherit; }
+.sheet .cloze pre.md-code > code {
+  background: repeating-linear-gradient(transparent 0 calc(1.65em - 2px),
+    var(--line, var(--line2)) 0 calc(1.65em - 1px), transparent 0 1.65em);
+}
+.sheet pre.md-code[data-language]::before {
+  content: attr(data-language);
+  float: right;
+  margin-left: 1.2em;
+  font: 400 .75em/2 var(--sans, sans-serif);
+  color: var(--ink3, var(--ink2));
+  user-select: none;
+}
+
+/* One distance between blocks. A sentence and the list it introduces stay close. */
+.sheet{--gap:13px;--near:5px;--formula:17px}
+.more{--gap:11px;--near:4px;--formula:14px}
+.basic .extra{--gap:13px;--near:5px;--formula:17px}
+.mobile .sheet,.mobile .basic .extra{--gap:12px;--formula:15px}
+.mobile .more{--gap:10px;--formula:13px}
+.sheet .text{text-wrap:pretty}
+.sheet :is(p,blockquote,ul,ol,img){margin:var(--gap) 0}
+.sheet table:has(thead){margin:var(--gap) 0}
+.sheet hr{margin:calc(var(--gap)*1.5) 0}
+.sheet mjx-container[display="true"]{margin:var(--formula) 0!important}
+.sheet :is(ul,ol){margin-top:var(--near)}
+.sheet p:has(+ul),.sheet p:has(+ol){margin-bottom:var(--near)}
+.sheet li :is(ul,ol){margin:var(--near) 0 0}
+.sheet li+li{margin-top:var(--near)}
+.sheet li>p{margin:0}
+.sheet li>p+p{margin-top:var(--near)}
+.sheet li pre.md-code{margin:8px 0 12px}
+.sheet :is(h1,h2,h3,h4,h5,h6){margin:1.1em 0 .3em;font-size:1em;font-weight:600;line-height:1.4}
+.sheet h1{font-size:1.08em}
+.sheet :is(h3,h4,h5,h6){font-size:.9em;color:var(--ink2)}
+.sheet :is(h1,h2,h3,h4,h5,h6)+*{margin-top:0}
+:is(.text,.val,.sheet blockquote)>:first-child{margin-top:0}
+:is(.val,.sheet blockquote)>:last-child{margin-bottom:0}

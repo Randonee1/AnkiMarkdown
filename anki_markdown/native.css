@@ -127,3 +127,11 @@
 }
 .workspace-md-find button:hover { background: var(--canvas-inset); }
 .workspace-md-find span { min-width: 3.3em; text-align: center; font-variant-numeric: tabular-nums; }
+
+.workspace-content-required:not([hidden]) {
+    margin: 4px 0 8px;
+    padding: 5px 10px;
+    border-inline-start: 3px solid #cc8717;
+    background: rgba(210, 142, 24, .14);
+    font-size: .95em;
+}

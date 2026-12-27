@@ -1,5 +1,5 @@
 // Runs in Anki's own editor webview. Both native inputs share the same store.
-function createMarkdown(css, enhanceSource) {
+function createMarkdown(css, enhanceSource, look, format) {
     const style = document.createElement("style");
     style.textContent = css;
     document.head.append(style);
@@ -33,6 +33,62 @@ function createMarkdown(css, enhanceSource) {
         };
         return el;
     }
+
+    // Shortcuts come from the add-on settings. Ctrl also stands for Command.
+    let shortcuts = [];
+    const shifted = '~!@#$%^&*()_+{}|:"<>?', base = "`1234567890-=[]\\;',./";
+    const codes = {
+        "`": "Backquote", "-": "Minus", "=": "Equal", "[": "BracketLeft", "]": "BracketRight",
+        "\\": "Backslash", ";": "Semicolon", "'": "Quote", ",": "Comma", ".": "Period", "/": "Slash",
+    };
+    function setShortcuts(map) {
+        shortcuts = Object.entries(map).flatMap(([action, keys]) => keys.map(text => {
+            const parts = text.toLowerCase().split("+");
+            return {action, text, key: parts.pop(), mods: parts};
+        }));
+    }
+
+    function actionOf(e) {
+        if (e.isComposing || e.keyCode === 229 || e.getModifierState("AltGraph")) return;
+        const typed = e.key.toLowerCase();
+        const plain = e.shiftKey && shifted.includes(e.key) ? base[shifted.indexOf(e.key)] : typed;
+        return shortcuts.find(({key, mods}) => {
+            if (mods.includes("ctrl") !== (e.ctrlKey || e.metaKey) ||
+                mods.includes("alt") !== e.altKey || mods.includes("shift") !== e.shiftKey) return false;
+            // Option and other keyboard layouts change e.key, not the physical key.
+            const letter = /^[a-z]$/.test(key);
+            const code = letter ? "Key" + key.toUpperCase() : codes[key] || "Digit" + key;
+            return plain === key || e.code === code && !(letter && /^[a-z]$/.test(typed));
+        })?.action;
+    }
+
+    // Rich text keeps Anki's own keys. Only inline code has none, so provide it
+    // for every note type.
+    function toggleRichCode(root) {
+        const selection = root.getSelection();
+        const node = selection.rangeCount && selection.getRangeAt(0).commonAncestorContainer;
+        const code = (node?.nodeType === Node.TEXT_NODE ? node.parentNode : node)?.closest?.("code");
+        if (code?.closest("pre")) return;
+        if (!code) return wrap("<code>", "</code>");
+        // Edit the nodes directly, as Anki does when it removes its own formats.
+        const range = document.createRange(), content = document.createDocumentFragment();
+        content.append(...code.childNodes);
+        const [first, last] = [content.firstChild, content.lastChild];
+        code.replaceWith(content);
+        if (!first) return;
+        range.setStartBefore(first);
+        range.setEndAfter(last);
+        selection.removeAllRanges();
+        selection.addRange(range);
+    }
+    document.addEventListener("keydown", e => {
+        const host = e.target.closest?.(".rich-text-editable, .plain-text-input .CodeMirror");
+        if (!host || actionOf(e) !== "code") return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (host.shadowRoot) toggleRichCode(host.shadowRoot);
+        else wrap("<code>", "</code>");
+    });
 
     function addSource(session, index, field, container) {
         const name = session.names[index];
@@ -96,7 +152,8 @@ function createMarkdown(css, enhanceSource) {
         }
         updateControls();
         panel.append(warning, error, issues, area);
-        const shortcut = session.shortcut ? " (Ctrl/⌘ + Alt/Option + M)" : "";
+        const key = shortcuts.find(({action}) => action === "toggle_markdown");
+        const shortcut = key ? " (" + key.text + ")" : "";
         const toggle = button("MD", "打开/关闭 Markdown 编辑器" + shortcut, toggleMarkdown);
         toggle.className = "workspace-md-toggle";
         toggle.setAttribute("aria-pressed", "false");
@@ -107,30 +164,13 @@ function createMarkdown(css, enhanceSource) {
         // One native collapsible, two mutually exclusive source views. Keep
         // Markdown out of CodeMirror, whose content is bound to Anki's HTML.
         html.append(panel);
-        // Limit preview styling to Anki's shadow root. It never enters the field HTML.
         const rich = container.querySelector(".rich-text-editable")?.shadowRoot;
-        const previewCSS = document.createElement("style");
-        previewCSS.textContent = `
-          anki-editable > .title:first-child { font-weight: bold; margin-bottom: .4em; }
-          anki-editable pre.md-code {
-            white-space: pre-wrap; tab-size: 4; padding: .55em .7em; font-size: .88em;
-            border-radius: var(--border-radius); background: var(--canvas-code); color-scheme: light;
-          }
-          anki-editable.nightMode pre.md-code {color-scheme: dark;}
-          .md-code :is(.k,.kt,.kc,.kn,.kd) {color: light-dark(#7144bb,#c6a5ff);}
-          .md-code :is(.s,.s1,.s2,.mi,.mf) {color: light-dark(#107052,#89d7b9);}
-          .md-code :is(.c,.c1,.cm) {color: var(--fg-subtle);font-style:italic;}
-          anki-editable table:has(thead) {border-collapse: collapse;}
-          anki-editable table:has(thead) :is(th,td) {border: 1px solid var(--border); padding: .2em .55em;}
-          anki-editable p { margin: 0 0 .45em; }
-          anki-editable p:last-child { margin-bottom: 0; }`;
-        rich?.append(previewCSS);
         let revision = 0;
         let lastSource = area.value;
         let pending = false;
         let timer;
         const send = (action, ...args) => session.send([action, index, ...args]);
-        const sourceView = enhanceSource(area, session, replace, insertCode);
+        const sourceView = enhanceSource(area, session, replace, format, apply);
 
         function fit() {
             if (panel.hidden || !area.clientWidth) return;
@@ -267,9 +307,18 @@ function createMarkdown(css, enhanceSource) {
             area.setSelectionRange(end, end);
         }
 
-        function wrap(prefix, suffix) {
-            const a = area.selectionStart, b = area.selectionEnd;
-            replace(a, b, prefix + area.value.slice(a, b) + suffix, suffix.length);
+        function edit(change) {
+            if (!change) return false;
+            const {from, to, text, start, stop} = change;
+            if (area.value.slice(from, to) !== text) replace(from, to, text);
+            area.setSelectionRange(start, stop);
+            return true;
+        }
+
+        function apply(action, reverse) {
+            const selection = [area.value, area.selectionStart, area.selectionEnd];
+            return edit(action === "indent" ? format.indentList(...selection, reverse) :
+                format.run(action, ...selection));
         }
 
         let prompt = null;
@@ -302,7 +351,7 @@ function createMarkdown(css, enhanceSource) {
             input.select();
         }
 
-        function cloze(action) {
+        function editCloze(action) {
             const source = area.value, seq = revision;
             const a = area.selectionStart, b = area.selectionEnd;
             // DOM offsets count UTF-16 units. Python counts Unicode code points.
@@ -325,20 +374,6 @@ function createMarkdown(css, enhanceSource) {
             apply();
         }
 
-        function insertCode() {
-            const selected = area.value.slice(area.selectionStart, area.selectionEnd);
-            const longest = Math.max(0, ...Array.from(selected.matchAll(/`+/g), m => m[0].length));
-            if (selected && !selected.includes("\n")) {
-                const mark = "`".repeat(longest + 1);
-                const pad = /^`|`$/.test(selected) ? " " : "";
-                wrap(mark + pad, pad + mark);
-            } else {
-                const mark = "`".repeat(Math.max(3, longest + 1));
-                const newline = area.selectionStart && area.value[area.selectionStart-1] !== "\n";
-                wrap((newline ? "\n" : "") + mark + "\n", "\n" + mark + "\n");
-            }
-        }
-
         function continueList() {
             const pos = area.selectionStart;
             if (pos !== area.selectionEnd || (pos < area.value.length && area.value[pos] !== "\n"))
@@ -347,15 +382,11 @@ function createMarkdown(css, enhanceSource) {
             const line = before.slice(before.lastIndexOf("\n") + 1);
             const match = line.match(/^(\s*)([-*+]|\d{1,9}[.)])\s+(\[[ xX]\]\s+)?(.*)$/);
             if (!match) return false;
-            let fence = "";
-            for (const m of before.matchAll(/^ {0,3}(`{3,}|~{3,})(.*)$/gm)) {
-                if (!fence) fence = m[1];
-                else if (m[1].startsWith(fence) && !m[2].trim()) fence = "";
-            }
-            if (fence) return false;
+            if (format.fenceBefore(before, pos)) return false;
             const [, indent, marker, checkbox, body] = match;
             if (!body.trim()) {
-                replace(pos - line.length, pos, "");
+                // Leave a nested list one level at a time.
+                if (!indent || !apply("indent", true)) replace(pos - line.length, pos, "");
             } else {
                 const next = marker.replace(/^\d+/, n => String(Number(n) + 1));
                 replace(pos, pos, "\n" + indent + next + (checkbox ? " [ ] " : " "));
@@ -365,7 +396,15 @@ function createMarkdown(css, enhanceSource) {
 
         area.addEventListener("paste", e => {
             const file = Array.from(e.clipboardData?.files || []).find(f => f.type === "image/png");
-            if (!file) return;
+            if (!file) {
+                // Pasting an address over some words turns them into a link.
+                const url = e.clipboardData?.getData("text/plain").trim() || "";
+                const [a, b] = [area.selectionStart, area.selectionEnd];
+                if (!edit(format.paste(area.value, a, b, url))) return;
+                e.preventDefault();
+                e.stopPropagation();
+                return;
+            }
             e.preventDefault();
             e.stopPropagation();
             const seq = revision, start = area.selectionStart, end = area.selectionEnd;
@@ -404,29 +443,23 @@ function createMarkdown(css, enhanceSource) {
                 e.stopPropagation();
                 toggleMarkdown();
                 toggle.focus();
-            } else if (e.ctrlKey || e.metaKey) {
-                // Option may change e.key on macOS. Use the physical key for
-                // these combinations, without overriding AltGr text entry.
-                if (e.getModifierState("AltGraph")) return;
-                if (index === 0 && e.shiftKey && (key === "c" || e.code === "KeyC"))
-                    cloze(e.altKey ? "reuse" : "new");
-                else if (index === 0 && e.altKey && !e.shiftKey && e.code === "KeyU") cloze("all");
-                else if (index === 0 && !e.altKey && e.shiftKey && key === "u") cloze("local");
-                else if (index === 0 && !e.altKey && e.shiftKey && key === "h") cloze("hint");
-                else if (index === 0 && !e.altKey && e.shiftKey && key === "g") cloze("group");
-                else if (e.shiftKey && !e.altKey && key === "k") insertCode();
-                else if (!e.shiftKey && !e.altKey && key === "b") wrap("**", "**");
-                else if (!e.shiftKey && !e.altKey && key === "i") wrap("*", "*");
-                else return;
+            } else {
+                const action = actionOf(e);
+                const cloze = action?.match(/^cloze_(.*)$/)?.[1];
+                // Cards are only made from Content. Elsewhere Anki handles these keys.
+                if (!action || action === "toggle_markdown" || cloze && index) return;
+                if (cloze) editCloze(cloze);
+                else apply(action);
                 e.preventDefault();
                 e.stopPropagation();
             }
         });
 
         function toggleKey(e) {
-            if (e.isComposing || e.repeat || !(e.ctrlKey || e.metaKey)) return;
-            if (e.shiftKey && !e.altKey && e.code === "KeyX") return switchToHtml(e);
-            if (!session.shortcut || !e.altKey || e.shiftKey || e.code !== "KeyM") return;
+            if (e.isComposing || e.repeat) return;
+            if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === "KeyX")
+                return switchToHtml(e);
+            if (actionOf(e) !== "toggle_markdown") return;
             e.preventDefault();
             e.stopPropagation();
             toggleMarkdown();
@@ -451,7 +484,6 @@ function createMarkdown(css, enhanceSource) {
                 restore.remove();
                 toggle.remove();
                 panel.remove();
-                previewCSS.remove();
             },
         };
     }
@@ -476,9 +508,12 @@ function createMarkdown(css, enhanceSource) {
         setTimeout(() => {
             if (active !== session) return;
             const fields = require("anki/NoteEditor").instances[0].fields;
+            const stop = fields[0].editingArea.content.subscribe(look.content);
+            look.apply();
             const containers = document.querySelectorAll(".field-container");
             session.views = config.names.map((_, i) => addSource(session, i, fields[i], containers[i]));
             session.send(["mounted", session.views.map(view => view.current())]);
+            session.views.push({ remove: stop });
         }, 0);
     }
 
@@ -492,5 +527,20 @@ function createMarkdown(css, enhanceSource) {
         if (active?.token === token) active.views[index]?.setSource(revision, source, baseline);
     }
 
-    return { mount, dispose, nativeEdit };
+    function contentStatus(token, message) {
+        if (active?.token !== token) return;
+        const host = document.querySelector(".field-container");
+        if (!host) return;
+        if (!active.notice) {
+            const notice = active.notice = document.createElement("div");
+            notice.className = "workspace-content-required";
+            notice.setAttribute("role", "alert");
+            host.prepend(notice);
+            active.views.push({remove: () => notice.remove()});
+        }
+        active.notice.textContent = message;
+        active.notice.hidden = !message;
+    }
+
+    return { mount, dispose, nativeEdit, look, setShortcuts, contentStatus };
 }

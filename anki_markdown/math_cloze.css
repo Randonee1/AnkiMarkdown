@@ -1,0 +1,52 @@
+/* The real CHTML boxes stay in flow on both faces, including scripts, radicals
+   and fractions. Draw on the math box itself, never on a display's full row. */
+.md-sheet .md-gap, .md-sheet .md-whole {
+  position: relative;
+  color: var(--answer, #1260c4);
+}
+.md-sheet :is(.md-gap,.md-whole) :is(mjx-c,mjx-utext),
+.md-sheet :is(.md-gap,.md-whole) {
+  font-weight: var(--md-weight, 500) !important;
+}
+.md-sheet :is(.md-gap,.md-whole)::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -3px;
+  height: 2px;
+  background: var(--line2, #c9cace);
+  pointer-events: none;
+}
+.md-sheet:not([data-side="back"]) .md-gap,
+.md-sheet .mask .md-whole {
+  visibility: hidden !important;
+  user-select: none;
+}
+.md-sheet:not([data-side="back"]) .md-gap *,
+.md-sheet .mask .md-whole * {visibility: hidden !important}
+.md-sheet:not([data-side="back"]) .md-gap::after,
+.md-sheet .mask .md-whole::after {
+  visibility: visible;
+  background: var(--line, #85878e);
+}
+.md-sheet .md-only-math {background: none !important}
+.md-sheet:not([data-side="back"]) .md-gap[data-label]::after {display:none}
+.md-sheet .md-gap[data-label]::before {
+  content: attr(data-label);
+  display: block;
+  height: 0;
+  white-space: pre;
+  text-align: center;
+  font-family: sans-serif;
+  line-height: var(--md-answer-height);
+  color: var(--answer);
+  visibility: hidden;
+}
+.md-sheet:not([data-side="back"]) .md-gap[data-label]::before {visibility:visible}
+.md-sheet .md-gap[data-label] {text-align:center}
+.md-sheet .md-gap[data-label]::after {
+  left: 50%;
+  width: var(--md-answer-width);
+  transform: translateX(-50%);
+}
+/* Portable templates may have no native mask style. */
+.md-sheet .cloze.md-mask {color:transparent !important; user-select:none}

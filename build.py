@@ -19,13 +19,29 @@ FILES = (
     "config.json",
     "config.md",
     "engine.py",
+    "links.py",
+    "links.js",
+    "navigation.py",
+    "math_cloze.py",
+    "math_cloze.js",
+    "math_cloze.css",
+    "legacy.js",
+    "note_preview.py",
+    "tags.py",
+    "tags.css",
+    "tags.js",
     "clozes.py",
+    "content.py",
+    "codeblocks.py",
     "templates.py",
     "native.py",
     "native.js",
+    "look.js",
+    "format.js",
     "source.js",
     "native.css",
     "card.css",
+    "code.css",
     "card.js",
     "base.css",
     "examples.py",
@@ -80,7 +96,8 @@ def dependencies():
 def build(output: Path = OUT) -> Path:
     files = {name: (SRC / name).read_bytes() for name in FILES}
     files["__init__.py"] = (SRC / "addon.py").read_bytes()
-    files["engine.py"] = isolated(files["engine.py"])
+    for name in ("engine.py", "codeblocks.py"):
+        files[name] = isolated(files[name])
     files.update(dependencies())
     output.parent.mkdir(exist_ok=True, parents=True)
     with ZipFile(output, "w") as archive:

@@ -1,7 +1,7 @@
 {
   "package": "ankimarkdown",
   "name": "AnkiMarkdown",
-  "human_version": "0.4.0",
+  "human_version": "0.7.0+notes.3",
   "min_point_version": 261100,
   "homepage": "https://github.com/Randonee1/AnkiMarkdown"
 }

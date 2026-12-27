@@ -1,86 +1,185 @@
 # AnkiMarkdown
 
-在 Anki 桌面端的「添加」和「浏览」窗口里写 Markdown。上方保留原生富文本编辑器，下方共用一个源码区。点 `MD` 写 Markdown，点 `<>` 切换到原生 HTML，点已选中的按钮收起源码区。每个字段可以单独切换。
+Write Markdown in Anki Desktop's **Add** and **Browse** windows. Each supported field has a rich-text editor above a source pane. Click **MD** to write Markdown, **<>** to edit HTML, or the active button to collapse the pane. You can keep different fields open in different modes.
 
-[下载 v0.4.0 预览版](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.4.0) · [v0.3.0 挖空版](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.3.0) · [设计参考和验证范围](docs/research.md)
+**Development preview · `0.7.0+notes.3`** is for local testing. [Build this version](#build-from-source) from its complete source tree. The [v0.4.0 preview](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.4.0) and [v0.3.0 cloze release](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.3.0) are older builds. They share a package ID, note type and templates. Version 0.4.0 includes the cloze tools and checks from 0.3.0. Install only one version at a time.
 
-v0.4.0 包含 v0.3.0 的全部挖空和检查功能，安装时选择一个版本即可。两版使用相同的插件标识、笔记类型和卡片模板。
+[Design comparisons and test coverage](docs/research.md)
 
-## 安装与试用
+## Install and make your first card
 
-在 Linux 的 Anki Desktop 26.11、默认 Qt 编辑器中验证。macOS 和 Windows 尚未实机验证。按住 Shift 打开的实验编辑器暂不支持。
+Use **Anki Desktop 26.11** with its default Qt editor. This is the version tested on Linux. The add-on declares 26.11 as the minimum and depends on the editor's internal structure. Newer versions need testing. The experimental editor opened with Shift is unsupported. The add-on's menus, messages and some card labels are in Chinese, even with Anki set to English.
 
-1. 下载 `AnkiMarkdown-0.2.1.ankiaddon`。在 Anki 中选择「工具 → 插件 → 从文件安装」，然后重启。旧版用户可直接升级，沿用现有笔记类型和卡片。
-2. 首次使用时，点击「工具 → AnkiMarkdown · 创建笔记类型」。该操作只创建新类型。安装和启动不会自动迁移笔记或更改同步设置。
-3. 在「添加」里选择 `AnkiMarkdown`，点 `Content` 右上角的 `MD`，在下方写 Markdown。上方实时显示渲染结果，也能直接编辑。直接在富文本区打星号仍按普通文本处理。空字段保持空白。
-4. 普通问答直接在 `Content` 写问题，把答案写在 `Extra`。需要挖空时，在 Markdown 区选中答案按 `Ctrl+Shift+C`。多个相同编号一起揭示，不同编号分别出卡。
+1. Start with a fresh Anki profile or back up your existing collection before trying the preview. Get the matching `.ankiaddon` file. Installing the package requires no separate Python environment, custom template, media script or other add-on.
+2. In **Tools → Add-ons**, choose **Install from file**, select the package and confirm. Check that **AnkiMarkdown** is enabled, then quit and restart Anki. Installing an update uses the same package ID. Startup does not migrate notes or change sync settings.
+3. Open **Tools** and choose the command beginning with **AnkiMarkdown ·** to create the note type in this collection. Run it once per collection. It leaves an existing type of that name untouched, even if the fields differ.
+4. Choose **Add**, select the **AnkiMarkdown** note type and pick a deck. Click **MD** beside **Content** and enter the following question.
 
-使用已有的 `Anki` 开发笔记类型时，如果字段顺序和类型匹配，也可以直接使用插件。`Anki-Basic`、`Anki-Cloze`、`Function` 和内置笔记类型均保持原有编辑方式。安装包没有批量迁移工具。
+   ```markdown
+   What is **two plus three**?
+   ```
 
-## 写一条笔记
+5. Put `Five.` in **Extra** and click **Add**. Close the Add window. Open the deck and choose **Study Now**. On a fresh deck the question should show **two plus three** in bold. Choose **Show Answer** to see *Five.* below the question. Rate the card to finish the review.
+6. For a cloze card, enter `A triangle has {{c1::three}} sides.` in the **Content** Markdown pane of a new note. Leave **Extra** blank. Add it and check in **Browse → Preview** that the front hides the word and the back reveals it. Turn off **Back Side Only** if necessary.
 
-首行的 `# 标题` 可省略。正文支持普通 Markdown、表格、删除线、反引号代码块、图片和 MathJax。以下示例用四个反引号包围，方便直接复制内部的代码块。
+**Can't see MD?** Check that the add-on loaded after restart and that you selected the generated type. Built-in Basic and Cloze notes do not get a Markdown pane. Typing literal asterisks into the rich-text editor does not apply Markdown formatting. By default the source pane starts closed. To open it automatically, see [Configuration](anki_markdown/config.md).
+
+## Write and edit
+
+The rich-text view updates as you type. You can also edit the rendered text directly. It uses the note type's card CSS for fonts, spacing, headings, code and theme colors. Editor styling stays out of your fields. Cloze markers remain visible while editing.
+
+An optional first line beginning with `# ` sets the title. The body supports tables, strikethrough, code, images and MathJax. Use `<u>key point</u>`, `2<sup>10</sup>` or `H<sub>2</sub>O` for underline, superscript or subscript. Other raw HTML tags display as text. Bold text can end in Chinese punctuation immediately before the next word.
 
 ````markdown
-# C++ 向量
+# C++ vectors
 
-用 **动态数组** 存储一组整数。
+A vector stores values in a **dynamic array**.
 
 ```cpp
 std::vector<int> values{1, 2, 3};
 ```
 
-如何获取元素个数？ {{c1::`values.size()`}}
+How do you count the elements? {{c1::`values.size()`}}
 ````
 
-在下方选中 `std::vector<int>`、整个代码块或块内几行，按 `Ctrl+Shift+C`。插件给含作用域符的单行代码加反引号，整段代码的挖空标记会放在围栏外。块内局部挖空时，源码用 `\::` 和 `\}` 保护可能与提示和结束标记冲突的字符，复习时显示原字符。块内手写挖空仍支持 Anki 提示语法，此时整块暂停语法高亮。
+### Clozes in text and code
 
-例如选择 `{{c1::甲}} 和 {{c2::乙}}` 后按 `Ctrl+Shift+G`，两个答案会在同一张卡片上揭示。只需要取消第二处挖空时，把光标放在「乙」字旁按 `Ctrl+Shift+U`，第一处编号会保留。给学过的笔记合并编号前，请先确认要合并的是同一道题。
+Select an answer in **Content** and press `Ctrl+Shift+C`. The same number hides multiple answers on one card. Different numbers create separate cards. Select both deletions in `{{c1::red}} and {{c2::blue}}` and press `Ctrl+Shift+G` to reveal them together. Place the cursor in *blue* and press `Ctrl+Shift+U` to remove just that deletion. Check the intended card grouping before merging numbers on notes you have studied.
 
-| 操作 | 在 Markdown 区的用法 |
+Try selecting `std::vector<int>`, an entire fenced block or a few lines inside it. The shortcut wraps single-line code containing a scope operator in backticks and places markers outside a whole fence. Inside a fence it escapes conflicting characters as `\::` and `\}`. The card shows the original characters. Handwritten clozes inside code can still use Anki hints. Syntax highlighting continues on both sides of the deletion.
+
+A fence language such as `cpp` or `python` appears at the top right of the block. Both editor and reviewer read `data-language` on `pre.md-code`. Omit the language for plain code. For older blocks from *Syntax Highlighting for Code*, the Markdown view infers a language from the token colors. Correct the fence if needed. Saving an edit in Markdown converts the block. Adjacent inline code spans gain a space so that Markdown can distinguish them.
+
+### Clozes in math
+
+Use `$x^2$` or `\(x^2\)` inline and `$$x^2$$` or `\[x^2\]` for display math. Select the complete command and arguments, such as `\sqrt{x}` in `$y=\sqrt{x}+5$`, and press `Ctrl+Shift+C`. The result is `$y={{c1::\sqrt{x} }}+5$`. Keep the space between the TeX brace and the closing cloze braces when typing by hand. Try `$x={{c1::3::one_two}}+{{c2::5}}$` for a text hint and two cards.
+
+With the add-on enabled, review and browser preview hide the typeset answer for the current number and underline its position. Long hints reserve space on both sides. The back emphasizes the answer with the usual cloze color, weight and a faint line. A deletion across alignment cells or rows gets a line in each cell. The full note preview reveals every answer.
+
+This effect reads **Content** at display time on supported templates. It requires no migration or changes to existing media. Unsupported templates, embedded HTML in math or a mismatch between the field and the card can fall back to native rendering. If MathJax cannot mark the answer reliably, a line masks it. Disabling the add-on restores the template's normal behavior. Existing backticks stay in the note.
+
+### Keyboard shortcuts
+
+The formatting keys follow [Typora](https://support.typora.io/Shortcut-Keys/) conventions where possible. For macOS key names, read Ctrl as Command and Alt as Option. The quote command avoids the system shortcut on `Q`. While the Markdown pane has focus, its commands take priority over browser actions such as flagging, marking and changing note type.
+
+| Action | Default in the Markdown pane |
 | --- | --- |
-| 开关当前字段的 Markdown | 点 `MD` 或按 `Ctrl+Alt+M` |
-| 从 Markdown 切到 HTML | 点 `<>` 或按 `Ctrl+Shift+X` |
-| 格式 | `Ctrl+B` 加粗，`Ctrl+I` 斜体 |
-| 自动补全 | 输入左括号或反引号补全另一半，退格可以删除空括号对。选中文字后输入反引号可包裹行内或多行代码 |
-| 代码围栏 | 在行首连续输入三个反引号，补全结束围栏。输入 `cpp` 等语言名后按回车进入代码区 |
-| 缩进 | 在代码块内回车延续缩进。`Tab` 增加缩进，`Shift+Tab` 减少缩进。支持选择多行操作。普通段落没有选区时保留 Anki 的 Tab 跳转 |
-| 查找 | 源码框内按 `Ctrl+F`，选中的单行文本会带入查找框。回车查找下一处，`Shift+Enter` 查找上一处，Esc 关闭 |
-| 替换 | 在同一面板的替换框按回车替换一处，`Shift+Enter` 替换当前字段内全部匹配。按字面、区分大小写。`Ctrl+Enter` 仍属于 Anki 的添加操作 |
-| 撤销和重做 | `Ctrl+Z` 撤销，`Ctrl+Y` 或 `Ctrl+Shift+Z` 重做。一次全部替换可一次撤销 |
-| 代码 | `Ctrl+Shift+K` 将单行选区设为行内代码。多行或空选区插入代码块 |
-| 在 `Content` 新建挖空 / 复用编号 | `Ctrl+Shift+C` / `Ctrl+Alt+Shift+C` |
-| 局部取消挖空 | `Ctrl+Shift+U` 只取消光标所在的最内层挖空，或选区内的完整挖空 |
-| 合并挖空编号 | `Ctrl+Shift+G` 将选区内的多个独立挖空统一为第一处的编号。没有选中的编号保持不变 |
-| 编辑挖空提示 | `Ctrl+Shift+H` 编辑当前位置的提示。回车保存，留空删除，Esc 取消 |
-| 取消 `Content` 的全部挖空 | `Ctrl+Alt+U` 移除全部挖空标记和提示，保留答案文字。按 `Ctrl+Z` 可撤销 |
-| 续写列表 | 行尾回车续写，空列表项回车结束。`Shift+Enter` 只换行 |
-| 图片 | 粘贴 PNG 截图，图片写入当前收藏库媒体目录。其他格式可使用原生富文本区 |
-| 公式 | 行内 `$x^2$`，独立公式 `$$x^2$$`，也支持 `\(…\)` 和 `\[…\]` |
+| Show or hide Markdown for this field | `Ctrl+Alt+M` |
+| Switch to HTML | `Ctrl+Shift+X` |
+| Bold, italic, underline | `Ctrl+B`, `Ctrl+I`, `Ctrl+U` |
+| Strikethrough | `Alt+Shift+5` |
+| Inline code | `Ctrl+/` or <code>Ctrl+Shift+`</code>. A multiline selection becomes a block. The shortcut also works in rich text on other note types. |
+| Insert or edit a link | `Ctrl+K` |
+| Heading level 1–6, paragraph | `Ctrl+1` through `Ctrl+6`, `Ctrl+0` |
+| Numbered list, bullet list | `Ctrl+Shift+[`, `Ctrl+Shift+]` |
+| Block quote | `Ctrl+Shift+.` |
+| Fenced code, display math | `Ctrl+Shift+K`, `Ctrl+Shift+M` |
+| New cloze, reuse a number | `Ctrl+Shift+C`, `Ctrl+Alt+Shift+C` in **Content** |
+| Remove a cloze | `Ctrl+Shift+U` removes the innermost one at the cursor or complete deletions in the selection. |
+| Group clozes | `Ctrl+Shift+G` assigns the first selected number to the selected independent deletions. Other numbers stay as they are. |
+| Edit the current hint | `Ctrl+Shift+H`. Enter saves, an empty hint removes it and Esc cancels. |
+| Remove all clozes from Content | `Ctrl+Alt+U` keeps the answers and removes the markers and hints. Undo with `Ctrl+Z`. |
+| Find in this field | `Ctrl+F` starts with a single-line selection. Enter finds the next match, Shift+Enter finds the previous one and Esc closes the bar. |
+| Replace | `Ctrl+H`. In the replacement box, Enter replaces one literal, case-sensitive match and Shift+Enter replaces all in the field. Ctrl+Enter stays available for Add. |
+| Undo, redo | `Ctrl+Z`, `Ctrl+Y` or `Ctrl+Shift+Z`. Replace All takes one undo. |
 
-macOS 的快捷键按 Command 和 Option 映射。可在「工具 → 插件 → AnkiMarkdown → 配置」中设置 `open_markdown`（例如 `["Content", "Extra"]`）、`continue_lists` 和 `toggle_shortcut`。v0.4.0 还支持分别关闭 `source_highlight`、`auto_pairs` 和 `code_indent`，调整 `indent_width`（默认 4 个空格）。[配置说明](anki_markdown/config.md)
+- Repeat a formatting command inside a span to remove the formatting. At its end, move outside the markers to keep typing. With no selection, the command acts on an English word under the cursor or inserts an empty pair elsewhere.
+- Format several lines at once. Inline commands skip list markers, blank lines, tables and code blocks. Type `*`, `_`, `~`, `$` or a backtick around selected text to wrap it. Press `*` twice for bold.
+- Press Enter to continue a list. An empty item moves up one level or ends the list. Shift+Enter adds a line break. Tab nests an item under the previous one and Shift+Tab promotes it. When a level change is unavailable, Anki can move to the next field.
+- Opening brackets and backticks insert a matching character. Backspace removes empty pairs. Three backticks at the start of a line insert the closing fence. Type a language and press Enter to start the code. Enter continues indentation. Tab and Shift+Tab indent or outdent one or more lines.
+- Paste a PNG screenshot to save it in the current collection's media folder. Use the rich-text editor for other formats.
 
-语法高亮只作用于下方的 MD 源码框，支持标题、强调、代码、链接、行内公式和挖空等常用标记。中文输入法组字期间、系统强制颜色模式下和单字段超过 100000 个 UTF-16 单元时停用着色。着色结果不会写入字段。
+Customize formatting, cloze and toggle keys under **Tools → Add-ons → AnkiMarkdown → Config**. [Configuration](anki_markdown/config.md) lists the settings and action names.
 
-## 保存和兼容性
+## Link notes and cards
 
-打开 MD 后，停止输入约半秒会检查未闭合的代码围栏或挖空、空白答案、部分 C++ 提示冲突、未识别的编号、可能遗留的空卡和缺失的本地图片。提示只出现在源码区，不会阻止 Anki 自动保存、删除旧卡或下载远程图片。手写的 `::` 有时也代表正常提示，请通过「预览」核对。
+In **Browse**, right-click a single row. The last two commands are **Copy Note Link** followed by **Copy Card Link**. In cards mode, the latter targets the selected card, including its cloze number. In notes mode, a single card is copied directly. For multiple cards, select by cloze number and card ID and confirm. Canceling, selecting nothing or selecting multiple rows leaves the clipboard unchanged.
 
-- 四个可见字段 `Content`、`Extra`、`Memory Aid`、`Reference` 保存 HTML。卡片复习无需安装本插件。`Title` 用于排序，`Markdown` 保存已编辑的源码和校验值，内容经编码，避免被识别为额外的挖空或媒体。
-- 直接修改富文本或 HTML 后，插件按照新 HTML 推导该字段的 Markdown。旧源码不会覆盖来自其他设备的修改。仅展开源码不会重写原 HTML。自定义排版或复杂表格不能保证无损往返。看到提示时，可在切换笔记前点「还原 HTML」恢复本轮 Markdown 编辑前的内容。
-- 「浏览」自动保存，「添加」须点「添加」才会创建笔记。模板基于 Anki 的填空类型，普通卡在存储时附带一个隐藏的 `{{c1::}}`。插件在编辑时隐藏它，首次挖空从 `c1` 开始。未安装插件的设备适合复习，直接修改内部字段可能影响卡片生成。
-- 去掉多张卡的部分编号时，Anki 可能保留对应旧卡。可在「工具 → 空卡片」里检查，插件不会自动删除学习记录。
+The **Notes** menu also has an AnkiMarkdown submenu for all cards of the note. It marks the current card in cards mode and preserves gaps in the original numbering.
 
-## 开发与验证
+Paste into any visible Markdown field and edit the caption in brackets. These IDs illustrate the syntax. Copy links from your own collection to try them.
 
-使用 Python 3.13 和 uv。在仓库根目录运行以下命令，测试会创建临时账户和合成笔记。
+```markdown
+[Shapes](anki://note/10001)
+[Triangles](anki://card/20001)
+```
+
+- Select text and paste a link or address to keep the selection as its caption. Alternatively press `Ctrl+K` and paste between the parentheses. Inside an existing link, the shortcut selects its target.
+- Click a note link in rich text, preview or review to open a read-only window showing the last saved title, content, supporting fields and tags with answers revealed. Follow links from there. Opening the same note reuses the window. Esc closes it.
+- Ctrl-click or Command-click a note link to search the browser by `nid:`. A card link searches by `cid:` and switches to cards mode if needed. Links resolve only within the open collection. A missing target produces a message.
+- The caption uses the title when suitable. A missing title or a title with a cloze gets a generic label and ID. The answer fields are never used. Brackets are escaped. Code spans, fenced code and escaped examples remain literal.
+- Older `[label](cidd…)` and `nidd…` links, fragments and common Link Cards HTML are recognized. New links use markup such as `<a class="go" data-anki-ref="anki://note/10001" href="#anki://note/10001">Shapes</a>`. The fragment keeps navigation on the page. Without the add-on, the text remains readable. New destinations omit legacy prefixes to avoid a second conversion. Installation does not rewrite old notes.
+
+## Search by tag
+
+In review or preview, a tag such as `Science::Space::Planets` appears as **Science › Space › Planets**. Each segment searches its path and descendants. For example, **Space** finds `Science::Space` and all tags below it.
+
+- Click to search the collection in the browser. The search waits for the double-click interval. Flipping or switching cards cancels a pending click.
+- Double-click the same segment to restrict the search to the card's deck and subdecks. A filtered card uses its original deck. In a full note window, the first card by ordinal supplies the deck.
+- Hover for the full path or right-click any segment to copy the full `::` path. Use Tab to focus a segment, then Enter or Space to search. Hold Shift to restrict the search to the deck. Review shortcuts resume when focus leaves the tags.
+- Set `clickable_tags` to `false` to keep the labels without the interaction. Reopen the preview or change cards to apply it.
+
+These features work without Clickable Tags or Link Cards Notes. Tag controls apply only to recognized tag bars on the supported six-field types. Older `{{clickable::Tags}}` and `{{Tags}}` bars are adapted for display without changing the saved template, tags, notes or custom CSS.
+
+## Storage and compatibility
+
+The **AnkiMarkdown** note type is based on Cloze. It comes with both card faces, styles and scripts. Leave the six fields in this order.
+
+| Field | Purpose |
+| --- | --- |
+| `Content` | Question or cloze text, rendered as HTML on both sides |
+| `Extra` | Answer or further explanation on the back |
+| `Memory Aid` | Optional reminder on the back |
+| `Reference` | Optional sources on the back |
+| `Title` | Sort field derived from the optional opening heading |
+| `Markdown` | Encoded source and checksums for edited fields, kept separate from cloze and media detection |
+
+- The first four fields hold HTML. Saved cards can be reviewed without the add-on. Internal link navigation, interactive tags and enhanced math clozes require it. Editing internal fields on another device can affect card generation.
+- **Browse** saves automatically. **Add** creates a note only when you click **Add**. Ordinary questions use a hidden `{{c1::}}` marker. The editor hides it and starts real deletions at `c1`.
+- Opening a pane leaves the original HTML intact. After rich-text or HTML edits, the add-on derives Markdown from the new HTML. A cached source cannot silently replace changed HTML from another device. Complex tables and custom layouts can lose formatting during conversion. If a warning appears, use the restore HTML control before switching notes to recover the HTML from before the Markdown edit.
+- After a short pause, the pane warns about unfinished fences or clozes, empty answers, some C++ hint conflicts, unrecognized numbering, possible empty cards and missing local images. These checks do not block saving, delete cards or fetch remote images. Check handwritten `::` hints in preview. After removing numbers, inspect **Tools → Empty Cards** for leftover cards before discarding any study history.
+- New templates place `{{Tags}}` inside a final `<plaintext` section to keep special characters literal. Add custom template content **before** this section. Without the add-on, new templates show plain tags and older templates retain their previous behavior.
+
+### Existing development setups
+
+A pre-existing cloze type named `Anki` also works if it has the exact field names and order above. Only that type gets the additional empty-question guard. It requires a question on Add and retains the last valid question in Browse while saving other fields. Types such as `Anki-Basic`, `Anki-Cloze` and `Function` keep their usual editors.
+
+The optional development split editor shares link editing, live preview and tag navigation. A deck search uses the current cloze's deck and asks you to save an unsaved card first. The installable package uses Anki's native editor. It includes no split editor or bulk migration tools.
+
+## Build from source
+
+Use **Python 3.13** and **uv** in the directory containing `pyproject.toml`, `uv.lock` and `build.py`. The lockfile pins Anki and `aqt[qt]` to 26.11. The default development group provides Qt and Qt WebEngine for integration tests. On Linux, the host also needs their system libraries.
 
 ```bash
 uv sync --locked
-uv run --locked python -m unittest discover -s tests -v
-uv run --locked python tests/installed_smoke.py
-ANKIMARKDOWN_TEST_THEME=LIGHT uv run --locked python tests/installed_smoke.py
 uv run --locked python build.py
 ```
 
-产物在 `dist/`。构建脚本按[官方打包规范](https://docs.ankiweb.net/addons/sharing)写入清单和安装入口。包内有独立命名空间下的 markdown-it-py、mdurl、markdownify、Pygments 和相应许可文件。Beautiful Soup 由 Anki Desktop 提供。安装包使用 `addon.py` 作为入口。`editor.py`、`widgets.py`、`migrate.py` 和 `legacy.js` 只用于工作区开发，不会随包运行。
+For this preview, install `dist/AnkiMarkdown-0.7.0+notes.3.ankiaddon` using the [installation steps](#install-and-make-your-first-card). The source directory uses a different import layout. Copying it directly into Anki's add-ons folder skips the package entry point and bundled libraries.
+
+[build.py](build.py) follows [Anki's packaging instructions](https://docs.ankiweb.net/addons/sharing). It maps `anki_markdown/addon.py` to the archive's root `__init__.py`, checks locked versions, compiles Python sources for validation and writes a sorted allowlist. It omits the development editor, widgets, migrations, tests and screenshots. Keep the package ID, manifest version, project version and lockfile consistent when preparing a build.
+
+| Library | Version | Packaging |
+| --- | --- | --- |
+| markdown-it-py | 4.4.0 | Bundled under `vendor/` with the MIT notices for markdown-it-py and markdown-it |
+| mdurl | 0.1.2 | Bundled, MIT |
+| markdownify | 1.2.4 | Bundled, MIT |
+| Pygments | 2.21.1 | Bundled, BSD-2-Clause |
+| Beautiful Soup | 4.15.0 in the lockfile | Supplied by Anki Desktop at runtime |
+
+The build rewrites imports into the add-on's namespace and includes the bundled libraries' license files under `licenses/`. These notices cover their respective libraries. For older templates with a recognized loader, the math display code substitutes the bundled `legacy.js` in the rendered copy to wait for the old `_card.js`. The generated standalone type needs no external script.
+
+## Run the tests
+
+After `uv sync --locked`, run these commands from the project root. Run the scripts one at a time because each integration script rebuilds the same package.
+
+```bash
+uv run --locked python -m unittest discover -s tests -v
+uv run --locked python tests/installed_smoke.py
+uv run --locked python tests/browser_links_smoke.py
+ANKIMARKDOWN_TEST_THEME=LIGHT uv run --locked python tests/installed_smoke.py
+uv run --locked python tests/tags_smoke.py
+ANKIMARKDOWN_TEST_THEME=LIGHT uv run --locked python tests/tags_smoke.py
+```
+
+The unit tests create temporary collections. The Qt scripts use offscreen windows, temporary profiles and synthetic notes. They install the package through Anki, restart, then exercise the editor, browser, previews and reviewer. The two theme overrides use POSIX shell syntax. [Test coverage](docs/research.md#test-coverage) describes the checks and limitations. Mobile review, Windows, macOS and combinations with other add-ons remain unverified.

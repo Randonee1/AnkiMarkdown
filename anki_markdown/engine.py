@@ -7,18 +7,20 @@ import hashlib
 import html
 import json
 import re
+import unicodedata
 from functools import lru_cache
 from urllib.parse import unquote
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 from markdown_it import MarkdownIt
-from markdownify import MarkdownConverter
-from pygments import highlight
-from pygments.formatters import HtmlFormatter
-from pygments.lexers import get_lexer_by_name
-from pygments.util import ClassNotFound
+from markdown_it.common.utils import isMdAsciiPunct, isPunctChar, isWhiteSpace
+from markdown_it.rules_inline import StateInline
+from markdown_it.rules_inline.state_inline import Scanned
+from markdownify import MarkdownConverter, abstract_inline_conversion
 
-from .clozes import CLOZE, ESCAPE, parse, splice, without_clozes
+from . import links
+from .clozes import CLOZE, ESCAPE, MATH, parse, splice, without_clozes
+from .codeblocks import block, language
 
 MODEL = "Anki"
 ADDON_MODEL = "AnkiMarkdown"
@@ -26,14 +28,20 @@ VISIBLE = ("Content", "Extra", "Memory Aid", "Reference")
 FIELDS = (*VISIBLE, "Title", "Markdown")
 BASIC = '<span class="anki-basic" hidden>{{c1::}}</span>'
 TITLE = re.compile(r"^<div class=\"title\">(.*?)</div>", re.DOTALL)
-MATH = re.compile(
-    r"\\\((.+?)\\\)|\\\[(.+?)\\\]|\$\$(.+?)\$\$|\$(?![\s$])([^\n$]*?\S)\$(?!\d)", re.DOTALL
+BLOCKS = {"div", "p", "li", "ul", "ol", "table", "td", "th", "pre", "blockquote", "hr"}
+# Markdown has no syntax for these. They stay HTML tags in the source, without attributes.
+TAG = re.compile(r"<(u|sup|sub)>")
+TAG_TEXT = re.compile(r"<(?=/?(?:u|sup|sub)>)")
+# Ordinary text that Markdown would read as a list, heading, quote, rule or fence.
+LITERAL = re.compile(
+    r"\s*(?:\d{1,9}(?=[.)](?:\s|$))|(?=(?:[-+]|#{1,6})(?:\s|$)|>|~{3}|[-=]{2,}\s*$))"
 )
-CARD_LINK = re.compile(r"\[([^\[\]\n]*)\]\(([cn]id[a-z]\d{13})\)")
-FORMATTER = HtmlFormatter(nowrap=True)
+BLANK_LINES = re.compile(r"(?ms)(?P<fence>^ *(?P<mark>`{3,}).*?^ *(?P=mark)$)|\n(?:[ \t]*\n){2,}")
+# A cloze marker next to a block ends or starts a paragraph of ordinary text.
+OPENS_BLOCK = re.compile(r"(?:<br />\n)?(\{\{c[\d,]+::)</p>")
+CLOSES_BLOCK = re.compile(r"(?m)^<p>((?:::(?:(?!\{\{c)[^\n])*?)?\}\})(?:<br />\n)?")
 CODE = re.compile(r"(?P<tick>`+|~{3,}).*?(?P=tick)", re.DOTALL)
 MATH_OR_CODE = re.compile(CODE.pattern + "|" + MATH.pattern, re.DOTALL)
-LANGUAGE = re.compile(r"[\w.+#-]{1,48}")
 
 
 def _guard_code(markup: str) -> str:
@@ -69,17 +77,18 @@ def _guard_code(markup: str) -> str:
 
 
 def _special(state, silent):
-    """Read TeX before Markdown consumes escapes, and keep Anki links local."""
+    """Read TeX before Markdown consumes escapes."""
     start = state.pos
-    if state.src[start] == "[":
-        match = CARD_LINK.match(state.src, start, state.posMax)
-        if not match:
+    if state.src.startswith(r"\[", start):
+        if state.linkLevel:
             return False
-        label, ref = match.groups()
-        markup = (
-            f'<a class="go" data-anki-ref="{ref}" href="#{ref}">{html.escape(label or ref)}</a>'
-        )
-    elif state.src[start] in ("$", "\\"):
+        if links.INLINE.match(state.src[start + 1 : state.posMax]):
+            # Keep an escaped legacy example distinct from an old plain HTML link.
+            if not silent:
+                state.push("html_inline", "", 0).content = "&#91;"
+            state.pos += 2
+            return True
+    if state.src[start] in ("$", "\\"):
         match = MATH.match(state.src, start, state.posMax)
         if not match:
             return False
@@ -94,25 +103,73 @@ def _special(state, silent):
     return True
 
 
-def _highlight(src, lang, attrs):
-    # Pygments splits the braces of native clozes into separate spans.
-    code = html.escape(src)
-    if lang and not CLOZE.search(src):
-        try:
-            code = highlight(src, get_lexer_by_name(lang, stripnl=False), FORMATTER)
-        except ClassNotFound:
-            pass
-    language = f' data-language="{lang}"' if LANGUAGE.fullmatch(lang) else ""
-    return (
-        f'<pre class="highlight md-code"{language}><code>'
-        + code.removesuffix("\n")
-        + "</code></pre>"
-    )
+def _tag(state, silent):
+    """Underline, superscript and subscript. Unclosed tags remain visible text."""
+    match = TAG.match(state.src, state.pos, state.posMax)
+    if not match:
+        return False
+    name, limit = match[1], state.posMax
+    end = state.src.find(f"</{name}>", match.end(), limit)
+    if end < 0:
+        return False
+    if not silent:
+        state.push(f"{name}_open", name, 1)
+        state.pos, state.posMax = match.end(), end
+        state.md.inline.tokenize(state)
+        state.posMax = limit
+        state.push(f"{name}_close", name, -1)
+    state.pos = end + len(f"</{name}>")
+    return True
 
 
-MARKDOWN = MarkdownIt("commonmark", {"html": False, "breaks": True, "highlight": _highlight})
+def _is_cjk(char: str) -> bool:
+    return unicodedata.east_asian_width(char) in ("W", "F") or char in "“”‘’…—·"
+
+
+class _Inline(StateInline):
+    """CommonMark expects spaces around bold text that touches punctuation. Chinese has none."""
+
+    def scanDelims(self, start, canSplitWord):
+        found = super().scanDelims(start, canSplitWord)
+        if not canSplitWord:
+            return found
+        stop = start + found.length
+        last = self.src[start - 1] if start else " "
+        following = self.src[stop] if stop < self.posMax else " "
+
+        def joins(inner, outer):
+            """The inner side touches the text, or punctuation that starts or ends there."""
+            if isWhiteSpace(ord(inner)):
+                return False
+            if _is_cjk(inner) or not (isMdAsciiPunct(ord(inner)) or isPunctChar(inner)):
+                return True
+            return (
+                isWhiteSpace(ord(outer))
+                or isMdAsciiPunct(ord(outer))
+                or isPunctChar(outer)
+                or _is_cjk(outer)
+            )
+
+        return Scanned(joins(following, last), joins(last, following), found.length)
+
+
+def _parse_inline(src, md, env, tokens):
+    state = _Inline(src, md, env, tokens)
+    md.inline.tokenize(state)
+    for rule in md.inline.ruler2.getRules(""):
+        rule(state)
+    return state.tokens
+
+
+MARKDOWN = MarkdownIt(
+    "commonmark",
+    {"html": False, "breaks": True, "highlight": lambda source, lang, _: block(source, lang)},
+)
 MARKDOWN.enable(["table", "strikethrough"])
 MARKDOWN.inline.ruler.before("escape", "anki_math_links", _special)
+MARKDOWN.inline.ruler.before("escape", "anki_tags", _tag)
+MARKDOWN.add_render_rule("link_open", links.render_link)
+MARKDOWN.inline.parse = _parse_inline
 
 
 @lru_cache(maxsize=96)
@@ -130,7 +187,9 @@ def render(source: str) -> str:
     body = _guard_code(MARKDOWN.render(MATH_OR_CODE.sub(protect, source)).strip())
     # A deletion around a fenced block must not put the closing </p> inside
     # the answer. Keep both sides valid even after Anki replaces the deletion.
-    body = re.sub(r"^<p>(\{\{c[\d,]+::|(?:::[^\n]*?)?\}\})</p>$", r"\1", body, flags=re.MULTILINE)
+    body = OPENS_BLOCK.sub(r"</p>\n\1", body)
+    body = CLOSES_BLOCK.sub(r"\1\n<p>", body)
+    body = re.sub(r"<p></p>\n?|\n<p></p>", "", body)
     body = body.replace("\ue100", "\n").replace("\ue101", "|")
 
     # Anki stores local media names unquoted and URL-escapes them at display time.
@@ -140,6 +199,7 @@ def render(source: str) -> str:
             return match[0]
         return '<img src="' + html.escape(unquote(url), quote=True) + '"'
 
+    body = links.rewrite_html(body, raw=False)
     return re.sub(r'<img src="([^"]*)"', local_image, body)
 
 
@@ -182,15 +242,23 @@ def numbers(note) -> list[int]:
 
 
 class _LegacyConverter(MarkdownConverter):
+    convert_u = abstract_inline_conversion(lambda self: "<u>")
+
+    def escape(self, text, parent_tags):
+        if "a" in parent_tags:
+            return links.escape_label(text)
+        text = re.sub(r"(?<![!\\])\[(?=[^\]\n]*\]\((?:anki://|[cn]idd))", r"\\[", text)
+        return TAG_TEXT.sub(r"\\<", super().escape(text, parent_tags))
+
+    def convert_br(self, el, text, parent_tags):
+        # Line breaks are kept as typed, so the two trailing spaces are not needed.
+        return " " if "_inline" in parent_tags else "\n"
+
     def convert_pre(self, el, text, parent_tags):
         # Code can contain its own triple ticks or leading spaces. Do not let
         # inline formatting or syntax-highlighter spans modify the code.
         code = el.get_text().removesuffix("\n")
-        lang = el.get("data-language", "")
-        if not lang and el.code:
-            lang = next((x[9:] for x in el.code.get("class", []) if x.startswith("language-")), "")
-        if not LANGUAGE.fullmatch(lang):
-            lang = ""
+        lang = language(el)
         count = max((len(m[0]) for m in re.finditer(r"`+", code)), default=0)
         fence = "`" * max(3, count + 1)
         return f"\n\n{fence}{lang}\n{code}\n{fence}\n\n"
@@ -204,7 +272,7 @@ class _LegacyConverter(MarkdownConverter):
         return super().convert_table(el, text, parent_tags)
 
     def convert_a(self, el, text, parent_tags):
-        if ref := el.get("data-anki-ref"):
+        if ref := links.anchor_target(el):
             return f"[{text}]({ref})"
         return super().convert_a(el, text, parent_tags)
 
@@ -213,7 +281,59 @@ class _LegacyConverter(MarkdownConverter):
         return f"![{el.get('alt', '')}]({url})"
 
 
-CONVERTER = _LegacyConverter(heading_style="ATX", bullets="-", table_infer_header=True)
+CONVERTER = _LegacyConverter(
+    heading_style="ATX",
+    bullets="-",
+    table_infer_header=True,
+    sup_symbol="<sup>",
+    sub_symbol="<sub>",
+)
+
+
+def _prepare_code(soup) -> None:
+    """Markdown has no line breaks inside inline code and no code spans side by side."""
+    for br in soup.select("pre br"):
+        br.replace_with("\n")
+    for node in soup.find_all(string=lambda text: "\xa0" in text):
+        if type(node) is NavigableString and node.find_parent(["pre", "code"]):
+            node.replace_with(node.replace("\xa0", " "))
+    for code in soup.find_all("code"):
+        if code.find_parent("pre"):
+            continue
+        if code.find("br"):
+            for br in code.find_all("br"):
+                br.replace_with("\n")
+            if "\n" in code.get_text().strip():
+                code.name = "pre"
+                continue
+        if getattr(code.next_sibling, "name", None) == "code":
+            code.insert_after(" ")
+
+
+def _prepare_lists(soup) -> None:
+    """Older editors put a nested list next to its item. Markdown needs it inside."""
+    for nested in soup.select("ul > ul, ul > ol, ol > ul, ol > ol"):
+        parent = nested.parent
+        item = nested.find_previous_sibling("li")
+        if not item and getattr(parent.previous_sibling, "name", None) in ("ul", "ol"):
+            # An indented list on its own belongs to the last item of the list above.
+            item = next(iter(parent.previous_sibling.find_all("li", recursive=False)[::-1]), None)
+        if item:
+            item.append(nested.extract())
+            if not parent.find(True):
+                parent.decompose()
+
+
+def _starts_line(node) -> bool:
+    while True:
+        before = node.previous_sibling
+        while isinstance(before, NavigableString) and not before.strip():
+            before = before.previous_sibling
+        if before:
+            return before.name in BLOCKS or before.name == "br"
+        node = node.parent
+        if node is None or node.name in BLOCKS or node.name == "[document]":
+            return True
 
 
 def _legacy(value: str) -> str:
@@ -222,6 +342,15 @@ def _legacy(value: str) -> str:
     soup = BeautifulSoup(value, "html.parser")
     for span in soup.select('code span[data-md-escape="1"]'):
         span.replace_with("\\" + span.get_text())
+    for br in soup.find_all("br"):
+        # The line break in the HTML itself is only whitespace.
+        after = br.next_sibling
+        if type(after) is NavigableString and after.startswith("\n"):
+            after.replace_with(after.lstrip("\n"))
+    _prepare_code(soup)
+    _prepare_lists(soup)
+    for font in soup.select('font[face="monospace"]'):
+        font.name = "code"
     # Prevent the converter escaping underscores in TeX subscripts.
     formulas = []
     for node in soup.find_all(string=re.compile(r"\\[\[(]")):
@@ -233,13 +362,20 @@ def _legacy(value: str) -> str:
             return f"\ue000{len(formulas) - 1}\ue001"
 
         node.replace_with(MATH.sub(stash, str(node)))
-    text = CONVERTER.convert_soup(soup).strip()
+    for node in soup.find_all(string=LITERAL.match):
+        if _starts_line(node) and not node.find_parent(["pre", "code"]):
+            stop = LITERAL.match(node).end()
+            node.replace_with(node[:stop] + "\ue002" + node[stop:])
+    text = CONVERTER.convert_soup(soup).strip().replace("\ue002", "\\")
+    text = BLANK_LINES.sub(lambda m: m["fence"] or "\n\n", text)
     for index, formula in enumerate(formulas):
         text = text.replace(f"\ue000{index}\ue001", formula)
     return text
 
 
-def as_markdown(key: str, value: str) -> str:
+def as_markdown(key: str, value: str, *, upgrade=True) -> str:
+    if upgrade:
+        value = links.rewrite_html(value)
     if key != "Content":
         return _legacy(value)
     value = value.removesuffix(BASIC)
@@ -249,6 +385,18 @@ def as_markdown(key: str, value: str) -> str:
         title = _legacy(heading[1]).replace("\n", " ")
         return "# " + title + ("\n\n" + body if body else "")
     return _legacy(value)
+
+
+def canonical_source(key, value, source):
+    source = links.upgrade_source(source)
+    # An old bare token has no destination brackets to edit. Reuse the rich
+    # converter only when it became a real anchor, never for code/URL examples.
+    for match in links.INLINE.finditer(source):
+        if match[3]:
+            uri = links.destination(match[3])
+            if uri in links.rewrite_html(value) and uri not in source:
+                return as_markdown(key, value)
+    return source
 
 
 def _digest(value: str) -> str:
@@ -264,6 +412,12 @@ def _decode(value: str) -> dict:
         except (ValueError, UnicodeError):
             pass
     return {}
+
+
+def _encode(saved: dict) -> str:
+    # Keep literal {{cN::...}}, <img> and [sound:...] out of Anki's field scanning.
+    payload = json.dumps(saved, ensure_ascii=False, separators=(",", ":")).encode()
+    return "md1:" + base64.b64encode(payload).decode() if saved else ""
 
 
 class Draft:
@@ -284,7 +438,7 @@ class Draft:
                 and entry[0] == _digest(note[key])
             ):
                 self.saved[key] = entry
-                self.sources[key] = entry[1]
+                self.sources[key] = canonical_source(key, note[key], entry[1])
             else:
                 self.sources[key] = as_markdown(key, note[key])
         self.initial = self.sources.copy()
@@ -308,7 +462,7 @@ class Draft:
             else:
                 _set_html(note, key, render(source))
             if note[key]:
-                self.saved[key] = [_digest(note[key]), source]
+                self.saved[key] = [_digest(note[key]), canonical_source(key, note[key], source)]
             else:
                 self.saved.pop(key, None)
         self.sources[key] = source
@@ -316,7 +470,7 @@ class Draft:
 
     def change_html(self, key: str, value: str) -> None:
         """A native edit becomes the new baseline, never re-render its HTML."""
-        _set_html(self.note, key, value)
+        _set_html(self.note, key, links.rewrite_html(value))
         self.saved.pop(key, None)
         self.initial_saved.pop(key, None)
         self.original[key] = self.note[key]
@@ -326,6 +480,4 @@ class Draft:
         self._store_sources()
 
     def _store_sources(self) -> None:
-        # Keep literal {{cN::...}}, <img> and [sound:...] out of Anki's field scanning.
-        payload = json.dumps(self.saved, ensure_ascii=False, separators=(",", ":")).encode()
-        self.note["Markdown"] = "md1:" + base64.b64encode(payload).decode() if self.saved else ""
+        self.note["Markdown"] = _encode(self.saved)

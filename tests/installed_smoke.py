@@ -6,9 +6,12 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from format_cases import CASES
+
 from build import OUT, build
 
 
@@ -34,6 +37,8 @@ def run(phase, base):
         pm.set_theme(Theme[os.environ.get("ANKIMARKDOWN_TEST_THEME", "DARK")])
         pm.meta.update(defaultLang="zh_CN", firstRun=False, updates=False)
         pm.profile.update(autoSync=False, syncMedia=False)
+        pm.set_update_check(False)
+        pm.set_check_for_addon_updates(False)
         pm.save()
         pm.db.close()
 
@@ -56,7 +61,16 @@ def run(phase, base):
         wait(750)
         return
 
+    from ankimarkdown import native
     from ankimarkdown.engine import Draft, render
+
+    assert native.HERE.resolve() == (base / "addons21" / "ankimarkdown").resolve()
+    with ZipFile(OUT) as archive:
+        assert not archive.testzip()
+        for file in ("native.py", "native.js", "format.js", "look.js", "code.css", "card.js"):
+            assert (native.HERE / file).read_bytes() == archive.read(file)
+        version = json.loads(archive.read("manifest.json"))["human_version"]
+    print("Installed files verified after restart", version)
 
     assert 'class="kt"' in render("```cpp\nint x = 123;\n```")
     for language in ("python", "javascript", "rust", "sql", "java"):
@@ -294,12 +308,85 @@ def run(phase, base):
     type_text("a\nb")
     js("area.select()")
     key(Qt.Key.Key_K, ctrl | shift)
-    assert js("area.value") == "```\na\nb\n```\n"
-    type_text("x+y")
-    js("area.select()")
-    key(Qt.Key.Key_K, ctrl | shift)
-    assert js("area.value") == "`x+y`"
-    print("Button-free cloze, shared numbering, uncloze, undo and code shortcuts OK")
+    assert js("[area.value,area.selectionStart]") == ["```\na\nb\n```", 3]
+    print("Button-free cloze, shared numbering, uncloze and undo OK")
+
+    # "|" is the caret, «» enclose the selection.
+    def state():
+        value, start, stop = js("[area.value,area.selectionStart,area.selectionEnd]")
+        if start == stop:
+            return value[:start] + "|" + value[start:]
+        return value[:start] + "«" + value[start:stop] + "»" + value[stop:]
+
+    def put(text):
+        start = min(text.find(c) for c in "|«" if c in text)
+        plain = text.replace("|", "").replace("«", "")
+        stop = plain.find("»") if "»" in plain else start
+        type_text(plain.replace("»", ""))
+        js(f"area.setSelectionRange({start},{stop})")
+
+    K, plain = Qt.Key, Qt.KeyboardModifier.NoModifier
+    for name, mods, before, after in [
+        (K.Key_B, ctrl, "甲«乙»", "甲**«乙»**"),
+        (K.Key_I, ctrl, "甲«乙»", "甲*«乙»*"),
+        (K.Key_U, ctrl, "甲«乙»", "甲<u>«乙»</u>"),
+        (K.Key_Percent, alt | shift, "甲«乙»", "甲~~«乙»~~"),
+        (K.Key_Slash, ctrl, "调用«sort()»", "调用`«sort()»`"),
+        (K.Key_AsciiTilde, ctrl | shift, "`«sort()»`", "«sort()»"),
+        (K.Key_K, ctrl, "看«说明»", "看[说明](|)"),
+        (K.Key_1, ctrl, "标题|", "# 标题|"),
+        (K.Key_3, ctrl, "# 标题|", "### 标题|"),
+        (K.Key_0, ctrl, "### 标题|", "标题|"),
+        (K.Key_BraceLeft, ctrl | shift, "«甲\n乙»", "«1. 甲\n2. 乙»"),
+        (K.Key_BraceRight, ctrl | shift, "«1. 甲\n2. 乙»", "«- 甲\n- 乙»"),
+        (K.Key_Greater, ctrl | shift, "甲|", "> 甲|"),
+        (K.Key_M, ctrl | shift, "«x^2»", "$$\n«x^2»\n$$"),
+        (K.Key_Asterisk, shift, "«乙»", "*«乙»*"),
+        (K.Key_Dollar, shift, "«x»", "$«x»$"),
+        (K.Key_Tab, plain, "1. 甲\n2. 乙|", "1. 甲\n   1. 乙|"),
+        (K.Key_Backtab, shift, "- 甲\n  - 乙|", "- 甲\n- 乙|"),
+        (K.Key_Return, plain, "- 甲\n  - |", "- 甲\n- |"),
+    ]:
+        put(before)
+        key(name, mods)
+        assert state() == after, (before, after, state())
+        if before != after:
+            key(Qt.Key.Key_Z, ctrl)
+            assert js("area.value") == before.translate({ord(c): None for c in "|«»"}), before
+    put("看«说明»")
+    app.clipboard().setText("https://example.com/a")
+    key(Qt.Key.Key_V, ctrl)
+    assert state() == "看[说明](https://example.com/a)|", state()
+    # The remaining cases need no keyboard.
+    source = (ROOT / "anki_markdown" / "format.js").read_text()
+    wrong = js(
+        "(cases => { const f = ("
+        + source
+        + """)();
+            const read = s => {
+                const a = s.search(/[|«]/), t = s.replace(/[|«]/, ""), b = t.indexOf("»");
+                return [t.replace("»", ""), a, b < 0 ? a : b];
+            };
+            const use = (name, s) => {
+                const [t, a, b] = read(s);
+                const e = name === "tab" || name === "untab" ? f.indentList(t, a, b, name === "untab") :
+                    name.startsWith("paste ") ? f.link(t, a, b, name.slice(6)) : f.run(name, t, a, b);
+                if (!e) return null;
+                const out = t.slice(0, e.from) + e.text + t.slice(e.to);
+                return e.start === e.stop ? out.slice(0, e.start) + "|" + out.slice(e.start) :
+                    out.slice(0, e.start) + "«" + out.slice(e.start, e.stop) + "»" + out.slice(e.stop);
+            };
+            return cases.map(([name, from, to, again]) => {
+                const once = use(name, from);
+                const good = once === to && (again === undefined || use(name, once) === again);
+                return good ? null : [name, from, once];
+            }).filter(Boolean);
+        })("""
+        + json.dumps(CASES)
+        + ")"
+    )
+    assert not wrong, wrong
+    print(f"Formatting shortcuts, undo, link paste and {len(CASES)} cases OK")
     type_text("🍏 {{c1::甲}} 和 {{c3::乙::旧}}")
     js("area.setSelectionRange(area.value.indexOf('乙'),area.value.indexOf('乙'))")
     key(Qt.Key.Key_H, ctrl | shift)
@@ -331,6 +418,16 @@ def run(phase, base):
         assert front.select_one(".cloze").get_text() == "[...]", str(front)[:300]
         assert back.select_one(".cloze").get_text().strip() == expected, back.get_text()
 
+    put(r"$y=«\sqrt{x}»+5$")
+    key(K.Key_C, ctrl | shift)
+    assert js("area.value") == r"$y={{c1::\sqrt{x} }}+5$"
+    wait(320)
+    assert chr(96) not in add.editor.note["Content"]
+    assert r"\sqrt{x}" in add.editor.note.ephemeral_card().answer()
+    screenshot("math-selection")
+    key(K.Key_Z, ctrl)
+    assert js("area.value") == r"$y=\sqrt{x}+5$"
+    print("Math selection, saved TeX and undo OK")
     type_text("std::vector<int>")
     js("area.select()")
     key(Qt.Key.Key_C, ctrl | shift)
@@ -443,6 +540,12 @@ def run(phase, base):
     note = col.get_note(add.history[0])
     assert Draft(note).sources["Content"] == value
     assert len(note.cards()) == 1
+    # Rich text uses the card's CSS without leaving a trace in the note.
+    editable = (
+        "document.querySelector('.rich-text-editable').shadowRoot.querySelector('anki-editable')"
+    )
+    assert js(f"getComputedStyle({editable}).fontSize") == "19px"
+    assert "sheet" not in "".join(note.fields)
     answer = BeautifulSoup(note.cards()[0].answer(), "html.parser")
     assert answer.select_one("pre").get_text() == "std::vector<int> a;"
     assert not col.get_empty_cards().notes
@@ -479,9 +582,65 @@ def run(phase, base):
     assert saved.card_ids() == cards
     if folder := os.environ.get("ANKIMARKDOWN_SCREENSHOTS"):
         assert web.grab().save(str(Path(folder) / "browser-check.png"))
+    # The browser uses these keys for flags, marking and the note type.
+    js("src.focus();src.setSelectionRange(0,0)")
+    wait(100)
+    key(Qt.Key.Key_2, ctrl)
+    assert js("src.value").startswith("## {{c1::甲}}")
+    key(Qt.Key.Key_2, ctrl)
+    key(Qt.Key.Key_K, ctrl)
+    assert js("src.value").startswith("[](){{c1::甲}}")
+    key(Qt.Key.Key_Z, ctrl)
+    key(Qt.Key.Key_M, ctrl | shift)
+    assert js("src.value").startswith("$$\n\n$$\n\n{{c1::甲}}")
+    key(Qt.Key.Key_Z, ctrl)
+    wait(860)
+    saved = col.get_note(grouped.id)
+    assert Draft(saved).sources["Content"] == "{{c1::甲}} 和 {{c1::乙}}"
+    assert not saved.tags and {card.user_flag() for card in saved.cards()} == {0}
     browser.close()
     wait(700)
     print("Browser shortcuts, empty card diagnostic, card IDs and auto-save OK")
+    from anki.collection import Config
+
+    # Run the portable template too, with no external _card.js installed.
+    math = col.new_note(col.models.get(mid))
+    Draft(math).change(
+        "Content", r"$C \approx {{c1::6}}NT$ $\text{ is {{c1::iid}}}$ {{c1::$$x^2$$}}"
+    )
+    col.add_note(math, 1)
+    col.set_config_bool(Config.Bool.PREVIEW_BOTH_SIDES, False)
+    browser = aqt.dialogs.open("Browser", mw, search=(f"nid:{math.id}",))
+    wait(850)
+    browser.onTogglePreview()
+    preview = browser._previewer
+    web = preview._web
+    wait(1050)
+    measure = """Array.from(document.querySelectorAll('mjx-math .md-gap,mjx-math.md-whole'),g=>{
+        const glyph=g.querySelector('mjx-c,mjx-utext'), line=getComputedStyle(g,'::after');
+        return [g.getBoundingClientRect().width,parseFloat(line.width),line.visibility,
+          getComputedStyle(glyph).visibility,getComputedStyle(glyph).color,
+          getComputedStyle(glyph).fontWeight];
+    })"""
+    front = js(measure)
+    assert len(front) == 3, front
+    assert all(
+        w > 0 and abs(w - line) < 0.1 and vis == "visible" and ink == "hidden"
+        for w, line, vis, ink, *_ in front
+    ), front
+    preview._next.click()
+    wait(600)
+    back = js(measure)
+    assert len(back) == 3, back
+    for a, b in zip(front, back, strict=True):
+        assert abs(a[0] - b[0]) < 0.1 and b[3] == "visible" and b[5] == "650", (a, b)
+    assert js("!document.querySelector('mjx-merror,[data-invalid]')")
+    preview._prev.click()
+    wait(600)
+    assert js(measure) == front
+    browser.close()
+    wait(500)
+    print("Cold and warm MathJax preview, whole display, text and local glyphs OK")
     mw.close()
     wait(820)
 

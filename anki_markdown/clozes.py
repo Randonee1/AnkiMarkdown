@@ -9,6 +9,9 @@ from pathlib import PurePath
 
 from bs4 import BeautifulSoup
 
+MATH = re.compile(
+    r"\\\((.+?)\\\)|\\\[(.+?)\\\]|\$\$(.+?)\$\$|\$(?![\s$])([^\n$]*?\S)\$(?!\d)", re.DOTALL
+)
 CLOZE = re.compile(r"\{\{c(\d+(?:,\d+)*)::")
 TOKEN = re.compile(CLOZE.pattern + r"|\\::|\\\}|::|\}\}")
 FENCE = re.compile(r"(?m)^ {0,3}(`{3,}|~{3,})([^\n]*)$")
@@ -147,7 +150,16 @@ def smart_wrap(text, start, stop, ordinal, codes):
             pad = "\n\n"
     else:
         payload = text[start:stop]
-        if (
+        # TeX already has its own grouping. Backticks would be visible glyphs.
+        # A space between closing braces keeps Anki from consuming a TeX brace
+        # as part of the cloze terminator, including inside nested commands.
+        if not CLOZE.search(payload) and any(
+            (m.start(m.lastindex) <= start <= stop <= m.end(m.lastindex))
+            or (start, stop) == m.span()
+            for m in MATH.finditer(text)
+        ):
+            payload = re.sub(r"\}(?=\}|$)", "} ", payload)
+        elif (
             not pad
             and not CLOZE.search(payload)
             and ("::" in payload or "}}" in payload or payload.endswith("}"))

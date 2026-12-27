@@ -1,6 +1,6 @@
 // One instance per native field. The textarea is always the authoritative
 // input. Neither the highlighting layer nor the search bar is sent to Anki.
-function enhanceSource(area, config, replace, insertCode) {
+function enhanceSource(area, config, replace, format, apply) {
     const editor = document.createElement("div");
     editor.className = "workspace-md-input";
     const paint = document.createElement("div");
@@ -11,27 +11,22 @@ function enhanceSource(area, config, replace, insertCode) {
 
     const unit = " ".repeat(config.width);
     const pairs = {"(": ")", "[": "]", "{": "}", "`": "`"};
+    // These wrap a selection. Without one they are often plain characters.
+    const wrappers = ["*", "_", "~", "$"];
     const forcedColors = window.matchMedia("(forced-colors: active)");
     let composing = false, previous = null, search = null;
-
-    function fenceAt(line, fence) {
-        const m = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
-        if (!m) return fence;
-        if (fence) return m[1].startsWith(fence) && !m[2].trim() ? "" : fence;
-        return m[1][0] === "`" && m[2].includes("`") ? "" : m[1];
-    }
 
     // Colour only source syntax. No HTML interpolation or changes to font
     // metrics, so text wrapping, selections and the caret stay native.
     function tokens(line, fence, put) {
-        const next = fenceAt(line, fence);
+        const next = format.fenceAt(line, fence);
         if (next !== fence) {
             put(line, "marker");
             return next;
         }
         const base = fence ? "code" : /^ {0,3}#{1,6}\s/.test(line) ? "title" : "";
         const syntax = fence ? /\{\{c[\d,]+::|\}\}/g :
-            /\{\{c[\d,]+::|\}\}|^ {0,3}(?:#{1,6}|>|[-+*]|\d+[.)])(?=\s)|`+[^`\n]*`+|!?\[[^\]\n]*\]\([^)\n]*\)|\$\$?[^$\n]+\$\$?|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\*[^*\n]+\*|^`+|^~{3,}/g;
+            /\{\{c[\d,]+::|\}\}|^ {0,3}(?:#{1,6}|>|[-+*]|\d+[.)])(?=\s)|`+[^`\n]*`+|!?\[(?:\\.|[^\]\\\n])*\]\([^)\n]*\)|\$\$?[^$\n]+\$\$?|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\*[^*\n]+\*|^`+|^~{3,}/g;
         let pos = 0;
         for (const match of line.matchAll(syntax)) {
             put(line.slice(pos, match.index), base);
@@ -270,7 +265,7 @@ function enhanceSource(area, config, replace, insertCode) {
                 return true;
             }
             if (Object.hasOwn(pairs, key)) {
-                if (start !== stop && key === "`") insertCode();
+                if (start !== stop && key === "`") apply("code");
                 else if (key === "`" && start === stop &&
                          /(?:^|\n) {0,3}``$/.test(text.slice(0, start)) && (!right || right === "\n")) {
                     replace(start, stop, "`\n\n```", 5);
@@ -279,23 +274,28 @@ function enhanceSource(area, config, replace, insertCode) {
                 }
                 return true;
             }
+            // The selection stays, so typing ** adds both characters.
+            if (start !== stop && wrappers.includes(key)) {
+                replace(start, stop, key + text.slice(start, stop) + key);
+                area.setSelectionRange(start + 1, stop + 1);
+                return true;
+            }
         }
+        if (key === "Tab" && config.lists && apply("indent", e.shiftKey)) return true;
         if (!config.indent || (key !== "Enter" && key !== "Tab")) return false;
-        const lines = text.slice(0, start).split("\n");
-        const line = lines.pop();
-        let fence = "";
-        for (const l of lines) fence = fenceAt(l, fence);
+        const line = text.slice(text.lastIndexOf("\n", start - 1) + 1, start);
+        const fence = format.fenceBefore(text, start);
         if (key === "Tab") {
             if (!fence && start === stop) return false;
             indent(text, start, stop, e.shiftKey, !!fence);
             return true;
         }
         if (e.shiftKey) return false;
-        if (!fence && fenceAt(line, "") && /^\n\n(?:`{3,}|~{3,})/.test(text.slice(stop))) {
+        if (!fence && format.fenceAt(line, "") && /^\n\n(?:`{3,}|~{3,})/.test(text.slice(stop))) {
             area.setSelectionRange(stop + 1, stop + 1);
             return true;
         }
-        if (!fence || !fenceAt(line, fence)) return false;
+        if (!fence || !format.fenceAt(line, fence)) return false;
         const lead = line.match(/^[ \t]*/)[0];
         const nested = /[({\[:]\s*$/.test(line);
         const after = nested && pairs[left] === right && right ? "\n" + lead : "";

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import re
 
 import aqt
@@ -27,7 +26,9 @@ from aqt.qt import (
 from aqt.tagedit import TagEdit
 from aqt.utils import askUser
 
-from .engine import FIELDS, MODEL, VISIBLE, Draft, numbers, without_clozes
+from . import native, navigation
+from .content import RETAINED, SaveState, applies, can_add
+from .engine import MODEL, VISIBLE, Draft, numbers, without_clozes
 from .examples import EXAMPLES
 from .widgets import Preview, SourceEdit, button, label, stylesheet
 
@@ -122,15 +123,15 @@ class Panel(QWidget):
         self.status = label("", "subtle")
         bottom.addWidget(self.status)
         outer.addLayout(bottom)
-        uncloze = QShortcut(QKeySequence("Ctrl+Alt+U"), self.fields["Content"])
-        uncloze.setContext(Qt.ShortcutContext.WidgetShortcut)
-        uncloze.activated.connect(self.uncloze)
         for key, fn in [
             ("Ctrl+Shift+C", self.cloze),
             ("Ctrl+Alt+Shift+C", lambda: self.cloze(same=True)),
-            ("Ctrl+B", lambda: self.active.wrap("**", "**")),
-            ("Ctrl+E", lambda: self.active.wrap("`", "`")),
-            ("Ctrl+Shift+K", lambda: self.active.wrap("`", "`")),
+            ("Ctrl+Alt+U", self.uncloze),
+        ]:
+            shortcut = QShortcut(QKeySequence(key), self.fields["Content"])
+            shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+            shortcut.activated.connect(fn)
+        for key, fn in [
             ("Ctrl+P", self.toggle.click),
             ("Ctrl+Shift+T", self.tags.setFocus),
             ("Ctrl+Shift+Return", self.flip),
@@ -163,6 +164,7 @@ class Panel(QWidget):
     def load(self, note):
         self.loading = True
         self.draft = Draft(note)
+        self.saves = SaveState(note)
         self.dirty = False
         self.sample = None
         self.active = self.fields["Content"]
@@ -225,23 +227,23 @@ class Panel(QWidget):
                 QTimer.singleShot(0, callback)
             return
         original = self.draft.note
-        note = copy.copy(original)
-        note.fields = original.fields.copy()
-        note.tags = original.tags.copy()
-        if not note["Content"]:
-            self.status.setText("内容为空，未保存")
-            if callback and askUser("内容为空，放弃本次修改？", parent=self):
-                self.dirty = False
-                callback()
-            return
+        note, retained = self.saves.prepare(original)
         self.dirty = False
+        if retained:
+            self.status.setText(RETAINED)
+            if callback:
+                aqt.utils.tooltip(RETAINED, parent=self.mw)
+        if note is None:
+            if callback:
+                QTimer.singleShot(0, callback)
+            return
         previous = {c.ord + 1 for c in note.cards()}
         stale = previous - set(note.cloze_numbers_in_fields())
         status = "旧编号仍保留，可检查「空卡片」" if stale else "开发副本 · 已保存"
 
         def saved(_):
             if self.draft and original is self.draft.note and not self.dirty:
-                self.status.setText(status)
+                self.status.setText(RETAINED if retained else status)
             if callback:
                 callback()
 
@@ -299,7 +301,7 @@ def will_load(js, note, editor):
     panel = getattr(editor, "markdown_panel", None)
     if panel:
         panel.save()
-    if tuple(note.keys()) != FIELDS or note.note_type()["name"] != MODEL:
+    if not applies(note):
         if panel:
             panel.draft = panel.preview.note = None
             panel.hide()
@@ -347,23 +349,19 @@ def bridge(handled, msg, context):
     panel = getattr(context, "markdown_panel", None)
     if panel and panel.draft and msg.startswith(("focus:", "key:", "blur:", "saveTags:")):
         return True, None
-    if match := re.fullmatch(r"md-ref:([cn]id)[a-z](\d{13})", msg):
-        query = f"{match[1]}:{match[2]}"
-        aqt.dialogs.open("Browser", aqt.mw, search=(query,))
-        return True, None
-    return handled
+    return navigation.open_reference(handled, msg, context)
 
 
 def install(demo=False, *, split=False):
     if split:
+        navigation.install()
+        gui_hooks.add_cards_will_add_note.append(can_add)
         gui_hooks.editor_will_load_note.append(will_load)
         gui_hooks.editor_did_load_note.append(did_load)
         gui_hooks.add_cards_did_init.append(size_add)
         gui_hooks.webview_did_receive_js_message.append(bridge)
         examples = open_examples
     else:
-        from . import native
-
         native.install()
         examples = native.open_examples
 
