@@ -1,0 +1,16 @@
+# Changelog
+
+## Unreleased
+
+- Add links to notes and individual cards. The last two browser context menu actions copy a note link and a card link, in that order.
+- Search hierarchical tags from a card and preview linked notes in a read-only window.
+- Improve code formatting, math clozes, editor shortcuts and handling of legacy notes.
+- Provide English documentation and configuration help. Include upstream attribution files in the installer.
+
+## 0.4.0
+
+- Add Markdown source highlighting, search and replace, indentation and pairing to the native editor.
+
+## 0.3.0
+
+- Add cloze editing commands and diagnostics for issues such as empty cards.

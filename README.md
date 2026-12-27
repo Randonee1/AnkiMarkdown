@@ -148,6 +148,8 @@ The optional development split editor shares link editing, live preview and tag 
 
 ## Build from source
 
+See the [contribution guide](CONTRIBUTING.md) and [changelog](CHANGELOG.md).
+
 Use **Python 3.13** and **uv** in the directory containing `pyproject.toml`, `uv.lock` and `build.py`. The lockfile pins Anki and `aqt[qt]` to 26.11. The default development group provides Qt and Qt WebEngine for integration tests. On Linux, the host also needs their system libraries.
 
 ```bash
