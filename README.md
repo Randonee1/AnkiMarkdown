@@ -1,14 +1,20 @@
 # AnkiMarkdown
 
-Write Markdown in Anki Desktop's **Add** and **Browse** windows. Each supported field has a rich-text editor above a source pane. Click **MD** to write Markdown, **<>** to edit HTML, or the active button to collapse the pane. You can keep different fields open in different modes.
+Write Markdown in Anki Desktop's **Add** and **Browse** windows. Click **MD** beside a field to edit the source and see the formatted text update above it.
 
-**Development preview · `0.7.2`** is a local build. [Build this version](#build-from-source) from its complete source tree. The [v0.4.0 preview](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.4.0) and [v0.3.0 cloze release](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.3.0) are older builds. They share a package ID, note type and templates. Version 0.4.0 includes the cloze tools and checks from 0.3.0. Install only one version at a time.
+**Development preview · `0.7.2`** — [Build from source](#build-from-source) or [jump to installation](#install-and-make-your-first-card).
 
-[Design comparisons and test coverage](docs/research.md)
+![Anki's Add window showing a Python list slice above its Markdown source, with the result marked as a cloze](docs/markdown-editor.png)
+
+In review, you can read the code and predict the result before choosing **Show Answer**.
+
+![The same Python card in review, with a blue placeholder where the result will appear](docs/cloze-review.png)
 
 ## Install and make your first card
 
 Use **Anki Desktop 26.11** with its default Qt editor. This is the version tested on Linux. The add-on declares 26.11 as the minimum and depends on the editor's internal structure. Newer versions need testing. The experimental editor opened with Shift is unsupported. Menus, editor controls and messages follow Anki's language. Chinese locales use Chinese and all other locales use English. Changing the interface language does not rewrite notes or templates.
+
+Build 0.7.2 locally. The older [v0.4.0 preview](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.4.0) includes the cloze tools and checks from [v0.3.0](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.3.0). These versions share a package ID, note type and templates. Install only one at a time.
 
 1. Start with a fresh Anki profile or back up your existing collection before trying the preview. Get the matching `.ankiaddon` file. Installing the package requires no separate Python environment, custom template, media script or other add-on.
 2. In **Tools → Add-ons**, choose **Install from file**, select the package and confirm. Check that **AnkiMarkdown** is enabled, then quit and restart Anki. Installing an update uses the same package ID. Startup does not migrate notes or change sync settings.
@@ -26,7 +32,9 @@ Use **Anki Desktop 26.11** with its default Qt editor. This is the version teste
 
 ## Write and edit
 
-The rich-text view updates as you type. You can also edit the rendered text directly. It uses the note type's card CSS for fonts, spacing, headings, code and theme colors. Editor styling stays out of your fields. Cloze markers remain visible while editing.
+Click **MD** for Markdown or **<>** for HTML. Click the active button again to close the source pane. Each field can use a different mode.
+
+You can also edit the rendered text directly. It uses the note type's card CSS for fonts, spacing, headings, code and theme colors. Editor styling stays out of your fields. Cloze markers remain visible while editing.
 
 An optional first line beginning with `# ` sets the title. The body supports tables, strikethrough, code, images and MathJax. Use `<u>key point</u>`, `2<sup>10</sup>` or `H<sub>2</sub>O` for underline, superscript or subscript. Other raw HTML tags display as text. Bold text can end in Chinese punctuation immediately before the next word.
 
@@ -191,7 +199,7 @@ uv run --locked python tests/tags_smoke.py
 ANKIMARKDOWN_TEST_LANG=zh_CN ANKIMARKDOWN_TEST_THEME=LIGHT uv run --locked python tests/tags_smoke.py
 ```
 
-The unit tests create temporary collections. The Qt scripts use offscreen windows, temporary profiles and synthetic notes. They install the package through Anki, restart, then exercise the editor, browser, previews and reviewer. The default profile uses English and the dark theme. The overrides for Chinese and the light theme use POSIX shell syntax. [Test coverage](docs/research.md#test-coverage) describes the checks and limitations. Mobile review, Windows, macOS and combinations with other add-ons remain unverified.
+The unit tests create temporary collections. The Qt scripts use offscreen windows, temporary profiles and synthetic notes. They install the package through Anki, restart, then exercise the editor, browser, previews and reviewer. The default profile uses English and the dark theme. The overrides for Chinese and the light theme use POSIX shell syntax. See the [design comparisons](docs/research.md) and [test coverage](docs/research.md#test-coverage) for details. Mobile review, Windows, macOS and combinations with other add-ons remain unverified.
 
 ## Prepare a local release
 
