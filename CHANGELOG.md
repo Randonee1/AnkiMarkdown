@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.2 · Local preview
+## [0.7.2](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.7.2) · 2026-12-28
 
 - License the original project code and documentation under AGPL-3.0-or-later. Include the complete license and source instructions in the installer.
 - Generate the corresponding source archive and checksums with the local release command. The add-on's behavior is unchanged.

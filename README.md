@@ -2,7 +2,7 @@
 
 Write Markdown in Anki Desktop's **Add** and **Browse** windows. Click **MD** beside a field to edit the source and see the formatted text update above it.
 
-**Development preview · `0.7.2`** — [Build from source](#build-from-source) or [jump to installation](#install-and-make-your-first-card).
+**[Download AnkiMarkdown 0.7.2](https://github.com/Randonee1/AnkiMarkdown/releases/download/v0.7.2/AnkiMarkdown-0.7.2.ankiaddon)** · [Release notes and checksums](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.7.2) · [Installation](#install-and-make-your-first-card) · [Build from source](#build-from-source)
 
 ![Anki's Add window showing a Python list slice above its Markdown source, with the result marked as a cloze](docs/markdown-editor.png)
 
@@ -14,9 +14,9 @@ In review, you can read the code and predict the result before choosing **Show A
 
 Use **Anki Desktop 26.11** with its default Qt editor. This is the version tested on Linux. The add-on declares 26.11 as the minimum and depends on the editor's internal structure. Newer versions need testing. The experimental editor opened with Shift is unsupported. Menus, editor controls and messages follow Anki's language. Chinese locales use Chinese and all other locales use English. Changing the interface language does not rewrite notes or templates.
 
-Build 0.7.2 locally. The older [v0.4.0 preview](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.4.0) includes the cloze tools and checks from [v0.3.0](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.3.0). These versions share a package ID, note type and templates. Install only one at a time.
+The older [v0.4.0 preview](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.4.0) includes the cloze tools and checks from [v0.3.0](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.3.0). These versions share a package ID, note type and templates with 0.7.2. Install only one at a time.
 
-1. Start with a fresh Anki profile or back up your existing collection before trying the preview. Get the matching `.ankiaddon` file. Installing the package requires no separate Python environment, custom template, media script or other add-on.
+1. Start with a fresh Anki profile or back up your existing collection. Download [AnkiMarkdown-0.7.2.ankiaddon](https://github.com/Randonee1/AnkiMarkdown/releases/download/v0.7.2/AnkiMarkdown-0.7.2.ankiaddon). Installing the package requires no separate Python environment, custom template, media script or other add-on.
 2. In **Tools → Add-ons**, choose **Install from file**, select the package and confirm. Check that **AnkiMarkdown** is enabled, then quit and restart Anki. Installing an update uses the same package ID. Startup does not migrate notes or change sync settings.
 3. Open **Tools** and choose **AnkiMarkdown · Create Note Type** to create the note type in this collection. Run it once per collection. It leaves an existing type of that name untouched, even if the fields differ.
 4. Choose **Add**, select the **AnkiMarkdown** note type and pick a deck. Click **MD** beside **Content** and enter the following question.
@@ -165,7 +165,7 @@ uv sync --locked
 uv run --locked python build.py
 ```
 
-For this preview, install `dist/AnkiMarkdown-0.7.2.ankiaddon` using the [installation steps](#install-and-make-your-first-card). The source directory uses a different import layout. Copying it directly into Anki's add-ons folder skips the package entry point and bundled libraries.
+After building, install `dist/AnkiMarkdown-0.7.2.ankiaddon` using the [installation steps](#install-and-make-your-first-card). The source directory uses a different import layout. Copying it directly into Anki's add-ons folder skips the package entry point and bundled libraries.
 
 [build.py](build.py) follows [Anki's packaging instructions](https://docs.ankiweb.net/addons/sharing). It maps `anki_markdown/addon.py` to the archive's root `__init__.py`, checks locked versions, compiles Python sources for validation and writes a sorted allowlist. It omits the development editor, widgets, migrations, tests and screenshots. Keep the package ID, manifest version, project version and lockfile consistent when preparing a build.
 
@@ -183,7 +183,7 @@ The build rewrites imports into the add-on's namespace and includes the bundled 
 
 The original AnkiMarkdown code and documentation are licensed under the [GNU Affero General Public License](LICENSE), version 3 or, at your option, any later version (`AGPL-3.0-or-later`). The [project notice](NOTICE.md) and [third-party notices](THIRD_PARTY.md) are included in the installer. Bundled libraries retain their original licenses and attributions.
 
-For the 0.7.2 local release build, the corresponding source is in `AnkiMarkdown-0.7.2-source.zip` alongside the installer. Extract the archive and follow [Build from source](#build-from-source).
+Download the [corresponding source for 0.7.2](https://github.com/Randonee1/AnkiMarkdown/releases/download/v0.7.2/AnkiMarkdown-0.7.2-source.zip), extract the archive and follow [Build from source](#build-from-source).
 
 ## Run the tests
 
