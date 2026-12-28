@@ -1,5 +1,7 @@
 """Run with python -m unittest discover -s tests. No existing Anki profile required."""
 
+import hashlib
+import tomllib
 import unittest
 from importlib.metadata import distribution
 from pathlib import Path
@@ -20,7 +22,7 @@ from anki_markdown.engine import (
     without_clozes,
 )
 from anki_markdown.templates import new_model
-from build import build
+from build import ROOT, build
 
 
 class TestMarkdown(unittest.TestCase):
@@ -225,8 +227,16 @@ class TestMarkdown(unittest.TestCase):
                                 z.read(f"licenses/{name}-{dist.version}/{file.name}"),
                                 file.read_binary(),
                             )
-                self.assertIn("THIRD_PARTY.md", z.namelist())
-                self.assertIn("LICENSE.proposed.md", z.namelist())
+                project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+                self.assertEqual(project["license"], "AGPL-3.0-or-later")
+                self.assertIn(project["license"].encode(), z.read("NOTICE.md"))
+                for name in project["license-files"]:
+                    self.assertEqual(z.read(name), (ROOT / name).read_bytes())
+                # Unmodified GNU text from https://www.gnu.org/licenses/agpl-3.0.txt
+                self.assertEqual(
+                    hashlib.sha256(z.read("LICENSE")).hexdigest(),
+                    "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+                )
 
 
 if __name__ == "__main__":

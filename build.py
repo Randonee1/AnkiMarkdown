@@ -122,7 +122,7 @@ def build(output: Path = OUT) -> Path:
     files["__init__.py"] = (SRC / "addon.py").read_bytes()
     for name in ("engine.py", "codeblocks.py"):
         files[name] = isolated(files[name])
-    for notice in ("THIRD_PARTY.md", "LICENSE.proposed.md"):
+    for notice in ("LICENSE", "NOTICE.md", "THIRD_PARTY.md"):
         files[notice] = (ROOT / notice).read_bytes()
     files.update(dependencies())
     buffer = BytesIO()
@@ -144,11 +144,13 @@ def build(output: Path = OUT) -> Path:
 
 
 def release() -> Path:
-    """Create a local candidate from a clean commit and record its checksum."""
+    """Build the installer and corresponding source from a clean commit."""
 
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
 
+    if Path(git("rev-parse", "--show-toplevel")).resolve() != ROOT:
+        raise SystemExit("Build the release from the AnkiMarkdown repository root.")
     if git("status", "--porcelain", "--untracked-files=all"):
         raise SystemExit("Release builds require a clean Git checkout.")
     commit = git("rev-parse", "HEAD")
@@ -156,18 +158,24 @@ def release() -> Path:
     if git("tag", "--list", tag) and git("rev-list", "-1", tag) != commit:
         raise SystemExit(f"{tag} already identifies a different commit. Choose a new version.")
     package = build()
-    digest = hashlib.sha256(package.read_bytes()).hexdigest()
-    checksum = package.with_name(package.name + ".sha256")
-    write_once(checksum, f"{digest}  {package.name}\n".encode())
+    source = package.with_name(f"{package.stem}-source.zip")
+    archive_bytes = subprocess.check_output(
+        ["git", "archive", "--format=zip", f"--prefix={package.stem}/", commit], cwd=ROOT
+    )
+    write_once(source, archive_bytes)
     with ZipFile(package) as archive:
         print(f"{commit}  {VERSION}  {len(archive.namelist())} files")
-    print(f"{digest}  {package.name}")
+    for artifact in (package, source):
+        digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+        checksum = artifact.with_name(artifact.name + ".sha256")
+        write_once(checksum, f"{digest}  {artifact.name}\n".encode())
+        print(f"{digest}  {artifact.name}")
     return package
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--release", action="store_true", help="require clean Git and write SHA-256"
+        "--release", action="store_true", help="require clean Git and include source and checksums"
     )
     print(release() if parser.parse_args().release else build())

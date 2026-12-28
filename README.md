@@ -2,7 +2,7 @@
 
 Write Markdown in Anki Desktop's **Add** and **Browse** windows. Each supported field has a rich-text editor above a source pane. Click **MD** to write Markdown, **<>** to edit HTML, or the active button to collapse the pane. You can keep different fields open in different modes.
 
-**Development preview · `0.7.1`** is for local testing. [Build this version](#build-from-source) from its complete source tree. The [v0.4.0 preview](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.4.0) and [v0.3.0 cloze release](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.3.0) are older builds. They share a package ID, note type and templates. Version 0.4.0 includes the cloze tools and checks from 0.3.0. Install only one version at a time.
+**Development preview · `0.7.2`** is a local build. [Build this version](#build-from-source) from its complete source tree. The [v0.4.0 preview](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.4.0) and [v0.3.0 cloze release](https://github.com/Randonee1/AnkiMarkdown/releases/tag/v0.3.0) are older builds. They share a package ID, note type and templates. Version 0.4.0 includes the cloze tools and checks from 0.3.0. Install only one version at a time.
 
 [Design comparisons and test coverage](docs/research.md)
 
@@ -157,7 +157,7 @@ uv sync --locked
 uv run --locked python build.py
 ```
 
-For this preview, install `dist/AnkiMarkdown-0.7.1.ankiaddon` using the [installation steps](#install-and-make-your-first-card). The source directory uses a different import layout. Copying it directly into Anki's add-ons folder skips the package entry point and bundled libraries.
+For this preview, install `dist/AnkiMarkdown-0.7.2.ankiaddon` using the [installation steps](#install-and-make-your-first-card). The source directory uses a different import layout. Copying it directly into Anki's add-ons folder skips the package entry point and bundled libraries.
 
 [build.py](build.py) follows [Anki's packaging instructions](https://docs.ankiweb.net/addons/sharing). It maps `anki_markdown/addon.py` to the archive's root `__init__.py`, checks locked versions, compiles Python sources for validation and writes a sorted allowlist. It omits the development editor, widgets, migrations, tests and screenshots. Keep the package ID, manifest version, project version and lockfile consistent when preparing a build.
 
@@ -173,7 +173,9 @@ The build rewrites imports into the add-on's namespace and includes the bundled 
 
 ## Licensing
 
-The [proposed project license](LICENSE.proposed.md) is pending approval. This local preview includes [third-party notices](THIRD_PARTY.md) and the original upstream license and attribution files.
+The original AnkiMarkdown code and documentation are licensed under the [GNU Affero General Public License](LICENSE), version 3 or, at your option, any later version (`AGPL-3.0-or-later`). The [project notice](NOTICE.md) and [third-party notices](THIRD_PARTY.md) are included in the installer. Bundled libraries retain their original licenses and attributions.
+
+For the 0.7.2 local release build, the corresponding source is in `AnkiMarkdown-0.7.2-source.zip` alongside the installer. Extract the archive and follow [Build from source](#build-from-source).
 
 ## Run the tests
 
@@ -195,12 +197,12 @@ The unit tests create temporary collections. The Qt scripts use offscreen window
 
 1. Pick an unused version. Update `anki_markdown/manifest.json` and `pyproject.toml`, run `uv lock`, then update this guide and the [changelog](CHANGELOG.md). Commit the complete source and tests.
 2. Start from a clean checkout of that commit. Run `uv sync --locked` and the [test suite](#run-the-tests).
-3. Run the following commands for 0.7.1. The release command checks Git status, any matching local version tag, package identity, all three versions, the file list and archive integrity. It prints the commit, file count and SHA-256 digest.
+3. Run the following commands for 0.7.2. The release command checks Git status, any matching local version tag, package identity, all three versions, the file list and archive integrity. It also creates a source archive from that commit and writes a SHA-256 checksum for each artifact.
 
 ```bash
 uv run --locked python build.py --release
-uv run --locked python -m zipfile -l dist/AnkiMarkdown-0.7.1.ankiaddon
-(cd dist && sha256sum -c AnkiMarkdown-0.7.1.ankiaddon.sha256)
+uv run --locked python -m zipfile -l dist/AnkiMarkdown-0.7.2.ankiaddon
+(cd dist && sha256sum -c AnkiMarkdown-0.7.2.ankiaddon.sha256 AnkiMarkdown-0.7.2-source.zip.sha256)
 ```
 
-Repeat the build in a second clean checkout and compare the digests. Rebuilding identical bytes is safe. Different contents under an existing filename are rejected. Review the archive listing and try the installer in a fresh profile. The command creates local files only. A public release still needs [license approval](LICENSE.proposed.md).
+Repeat the build in a second clean checkout and compare the digests. Rebuilding identical bytes is safe. Different contents under an existing filename are rejected. Review the archive listing and try the installer in a fresh profile. The command creates local files only. When distributing a build, provide the matching source archive alongside the installer.

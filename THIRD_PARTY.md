@@ -1,5 +1,7 @@
 # Third-party software
 
+The [AnkiMarkdown license notice](NOTICE.md) applies to the original project code and documentation. The third-party components below retain their respective licenses and copyright notices.
+
 AnkiMarkdown bundles Python sources from the following distributions. The build rewrites imports and Pygments registry paths to use the private `ankimarkdown.vendor` namespace. It omits the Pygments command-line entry point and Sphinx extension. Original license texts and attribution files are copied verbatim from the locked distributions into the package.
 
 | Source | License | Files under `licenses/` in the package |

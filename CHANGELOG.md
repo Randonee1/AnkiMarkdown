@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.2 · Local preview
+
+- License the original project code and documentation under AGPL-3.0-or-later. Include the complete license and source instructions in the installer.
+- Generate the corresponding source archive and checksums with the local release command. The add-on's behavior is unchanged.
+
 ## 0.7.1 · Local preview
 
 - Add links to notes and individual cards. The last two browser context menu actions copy a note link and a card link, in that order.
