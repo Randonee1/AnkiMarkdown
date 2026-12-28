@@ -22,7 +22,7 @@ from anki_markdown.engine import (
     without_clozes,
 )
 from anki_markdown.templates import new_model
-from build import ROOT, build
+from build import ROOT, build, write_once
 
 
 class TestMarkdown(unittest.TestCase):
@@ -207,11 +207,13 @@ class TestMarkdown(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             a = build(Path(tmp) / "a.ankiaddon")
             b = build(Path(tmp) / "b.ankiaddon")
-            self.assertEqual(a.read_bytes(), b.read_bytes())
-            self.assertEqual(build(a), a)
+            package = a.read_bytes()
+            self.assertEqual(package, b.read_bytes())
+            write_once(a, package)
+            self.assertEqual(a.read_bytes(), package)
             b.write_bytes(b"existing package")
             with self.assertRaises(FileExistsError):
-                build(b)
+                write_once(b, package)
             self.assertEqual(b.read_bytes(), b"existing package")
             with ZipFile(a) as z:
                 self.assertIsNone(z.testzip())
